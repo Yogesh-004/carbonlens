@@ -1,0 +1,9 @@
+case_id,process,action,capital_cost_inr,annual_reported_savings_inr,energy_unit,annual_energy_savings,reported_payback_months,source_url,evidence_status
+71,garment,pressure reducing valve replacement,198000,1113000,diesel_L,24156,2,https://sidhiee.beeindia.gov.in/documents/Case_Study/71.pdf,published_implemented_case_not_independently_verified
+71,garment,boiler fuel switch,,439000,,,,https://sidhiee.beeindia.gov.in/documents/Case_Study/71.pdf,published_implemented_case_not_independently_verified
+71,garment,contract demand reduction,,154000,,,,https://sidhiee.beeindia.gov.in/documents/Case_Study/71.pdf,published_implemented_case_not_independently_verified
+68,dyeing_printing,lamp replacement,,9000,electricity_kWh,1932,34,https://sidhiee.beeindia.gov.in/documents/Case_Study/68.pdf,published_implemented_case_not_independently_verified
+58,woven fabric processing,condensate recovery,130000,512000,fuel_tonne,73,3,https://sidhiee.beeindia.gov.in/documents/Case_Study/58.pdf,published_implemented_case_not_independently_verified
+58,woven fabric processing,thermopack oxygen tuning,,166000,,,,https://sidhiee.beeindia.gov.in/documents/Case_Study/58.pdf,published_implemented_case_not_independently_verified
+59,dyeing_printing,compressor overhaul,65000,700000,electricity_kWh,73723,1,https://sidhiee.beeindia.gov.in/documents/Case_Study/59.pdf,published_implemented_case_not_independently_verified
+59,dyeing_printing,lamp replacement,,290000,electricity_kWh,31104,9,https://sidhiee.beeindia.gov.in/documents/Case_Study/59.pdf,published_implemented_case_not_independently_verified

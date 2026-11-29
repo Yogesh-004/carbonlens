@@ -1,0 +1,2 @@
+factor_id,activity_type,applicable_scope,factor_value,input_unit,output_unit,gas,geography,reporting_year,source_organization,source_document,source_url,source_page_or_table,version,calculation_boundary,verification_status,last_updated
+PENDING-freight,road_freight,3,,tonne_km,kg CO2e,CO2e,unresolved,,,,https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting,,,Vehicle and boundary must be verified,unavailable,2026-11-28

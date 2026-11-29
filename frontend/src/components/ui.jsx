@@ -1,0 +1,139 @@
+import React from 'react';
+
+export function Panel({ title, subtitle, actions, children, className = '' }) {
+  return (
+    <section aria-label={title} className={`panel ${className}`}>
+      {(title || actions) && (
+        <div className="panel-head">
+          <div>
+            {title && <h2>{title}</h2>}
+            {subtitle && <p className="panel-sub">{subtitle}</p>}
+          </div>
+          {actions && <div className="panel-actions">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Stat({ label, value, hint, tone = '' }) {
+  return (
+    <article className={`stat ${tone}`}>
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {hint && <span className="stat-hint">{hint}</span>}
+    </article>
+  );
+}
+
+export function Badge({ tone = 'neutral', children }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+export function Field({ label, hint, children, className = '' }) {
+  return (
+    <label className={`field ${className}`}>
+      <span>{label}</span>
+      {React.isValidElement(children) ? React.cloneElement(children, {'aria-label': children.props['aria-label'] || label}) : children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+export function TextInput({ value, onChange, ...props }) {
+  return <input value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...props} />;
+}
+
+export function NumberInput({ value, onChange, ...props }) {
+  return (
+    <input
+      type="number"
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+      {...props}
+    />
+  );
+}
+
+export function Select({ value, onChange, options, ...props }) {
+  return (
+    <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...props}>
+      {options.map((option) => (
+        <option key={option.value ?? option} value={option.value ?? option}>
+          {option.label ?? option}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Empty({ title, children }) {
+  return (
+    <div className="empty">
+      <strong>{title}</strong>
+      {children && <p>{children}</p>}
+    </div>
+  );
+}
+
+export function ErrorNote({ children, onDismiss }) {
+  if (!children) return null;
+  return (
+    <div className="note note-error" role="alert">
+      <span>{children}</span>
+      {onDismiss && (
+        <button type="button" className="link" onClick={onDismiss}>
+          Dismiss
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function InfoNote({ children, tone = 'info' }) {
+  return <div className={`note note-${tone}`}>{children}</div>;
+}
+
+export function Loading({ label = 'Loading…' }) {
+  return <div className="loading">{label}</div>;
+}
+
+export function DataTable({ columns, rows, rowKey, empty = 'No records.' }) {
+  if (!rows?.length) return <Empty title={empty} />;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column.key}>{column.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={rowKey ? rowKey(row, index) : index}>
+              {columns.map((column) => (
+                <td key={column.key}>{column.render ? column.render(row) : row[column.key]}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function fmt(value, digits = 2) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—';
+  return Number(value).toLocaleString('en-IN', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: 0,
+  });
+}
+
+export function money(value) {
+  if (value === null || value === undefined) return '—';
+  return `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+}

@@ -1,0 +1,5 @@
+sector,process,metric,value,unit,geography,reference_period,source_url,source_table,verification_status,notes
+textile,knitting,specific_electricity_consumption,0.26,kWh/kg,Tiruppur,2010-11 historical study,https://www.sameeeksha.org/pdf/clusterprofile/Tirupur_Textile_Industries.pdf,Table 2.11,historical_reference,Not a current target; check product/process comparability
+textile,dyeing,specific_electricity_consumption,0.71,kWh/kg,Tiruppur,2010-11 historical study,https://www.sameeeksha.org/pdf/clusterprofile/Tirupur_Textile_Industries.pdf,Table 2.11,historical_reference,Not a current target; check product/process comparability
+textile,compacting,specific_electricity_consumption,0.05,kWh/kg,Tiruppur,2010-11 historical study,https://www.sameeeksha.org/pdf/clusterprofile/Tirupur_Textile_Industries.pdf,Table 2.11,historical_reference,Not a current target; check product/process comparability
+textile,embroidery,specific_electricity_consumption,0.12,kWh/kg,Tiruppur,2010-11 historical study,https://www.sameeeksha.org/pdf/clusterprofile/Tirupur_Textile_Industries.pdf,Table 2.11,historical_reference,Not a current target; check product/process comparability

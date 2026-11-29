@@ -1,0 +1,5 @@
+# Optional CPU profile: Python 3.10-3.12; provision pretrained model dirs explicitly.
+paddlepaddle==2.6.2
+paddleocr==2.9.1
+numpy<2
+opencv-python-headless>=4.8,<4.11

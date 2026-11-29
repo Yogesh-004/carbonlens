@@ -1,0 +1,100 @@
+"""Safe, additive SQLite schema management.
+
+``Base.metadata.create_all`` only creates missing tables; it never adds columns
+to a table that already exists and it cannot relax a NOT NULL constraint. This
+module fills that gap for databases created by Phase 1:
+
+1. New columns are added with ``ALTER TABLE ... ADD COLUMN`` (nullable).
+2. A table is rebuilt only when an existing column must become nullable. Rows
+   are copied across by column name; nothing is deleted before the copy.
+"""
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.schema import MetaData
+
+from .database import Base
+
+log = logging.getLogger("carbonlens.migrations")
+
+# column -> table pairs that must be nullable in the Phase 2 schema
+NULLABLE_REQUIREMENTS = {
+    "activities": ["document_id"],
+    "emission_factors": ["kg_co2e_per_unit"],
+}
+
+
+def _rebuild_table(engine: Engine, table) -> None:
+    """Rebuild ``table`` with the current model definition, preserving rows."""
+    tmp_name = f"{table.name}__migrating"
+    tmp = table.to_metadata(MetaData(), name=tmp_name)
+    with engine.begin() as conn:
+        conn.execute(text("PRAGMA foreign_keys=OFF"))
+        existing = {
+            row[1] for row in conn.execute(text(f'PRAGMA table_info("{table.name}")'))
+        }
+        tmp.create(conn)
+        common = [c.name for c in table.columns if c.name in existing]
+        if common:
+            cols = ", ".join(f'"{c}"' for c in common)
+            conn.execute(
+                text(
+                    f'INSERT INTO "{tmp_name}" ({cols}) '
+                    f'SELECT {cols} FROM "{table.name}"'
+                )
+            )
+        conn.execute(text(f'DROP TABLE "{table.name}"'))
+        conn.execute(text(f'ALTER TABLE "{tmp_name}" RENAME TO "{table.name}"'))
+        conn.execute(text("PRAGMA foreign_keys=ON"))
+    log.info("Rebuilt table %s preserving %d columns", table.name, len(common))
+
+
+def _needs_rebuild(inspector, table_name: str, required: list[str]) -> bool:
+    columns = {c["name"]: c for c in inspector.get_columns(table_name)}
+    for name in required:
+        col = columns.get(name)
+        if col is not None and not col.get("nullable", True):
+            return True
+    return False
+
+
+def ensure_schema(engine: Engine) -> list[str]:
+    """Create/upgrade the schema. Returns a list of human-readable actions."""
+    actions: list[str] = []
+    inspector = inspect(engine)
+
+    for table_name, required in NULLABLE_REQUIREMENTS.items():
+        if inspector.has_table(table_name) and _needs_rebuild(
+            inspector, table_name, required
+        ):
+            table = Base.metadata.tables[table_name]
+            _rebuild_table(engine, table)
+            actions.append(f"rebuilt {table_name} to relax NOT NULL constraints")
+            inspector = inspect(engine)
+
+    before = set(inspector.get_table_names())
+    Base.metadata.create_all(engine)
+    inspector = inspect(engine)
+    after = set(inspector.get_table_names())
+    for created in sorted(after - before):
+        actions.append(f"created table {created}")
+
+    for table in Base.metadata.sorted_tables:
+        if not inspector.has_table(table.name):
+            continue
+        existing = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing:
+                continue
+            type_sql = column.type.compile(engine.dialect)
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {type_sql}'
+            with engine.begin() as conn:
+                conn.execute(text(ddl))
+            actions.append(f"added column {table.name}.{column.name}")
+
+    if actions:
+        log.info("Schema actions: %s", "; ".join(actions))
+    return actions

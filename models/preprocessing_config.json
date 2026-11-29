@@ -1,0 +1,47 @@
+{
+  "dataset": "UCI Steel Industry Energy Consumption",
+  "timestamp_column": "date",
+  "timestamp_format": "%d/%m/%Y %H:%M",
+  "target": "Usage_kWh",
+  "interval_minutes": 15,
+  "lags": [
+    1,
+    2,
+    4,
+    96
+  ],
+  "rolling_windows": [
+    4,
+    96
+  ],
+  "features": [
+    "lag_1",
+    "lag_2",
+    "lag_4",
+    "lag_96",
+    "rolling_mean_4",
+    "rolling_mean_96",
+    "rolling_std_96",
+    "reactive_lag_1",
+    "reactive_lag_96",
+    "hour",
+    "minute",
+    "day_of_week",
+    "is_weekend",
+    "nsm",
+    "load_Light_Load",
+    "load_Maximum_Load",
+    "load_Medium_Load"
+  ],
+  "split": {
+    "train_fraction": 0.7,
+    "validation_fraction": 0.15,
+    "test_fraction": 0.15,
+    "method": "chronological"
+  },
+  "leakage_controls": [
+    "All lag and rolling features are shifted by at least one interval.",
+    "Current-interval reactive power and power factor are excluded.",
+    "No random shuffling of time-series rows."
+  ]
+}

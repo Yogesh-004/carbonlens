@@ -1,0 +1,22 @@
+[
+  {
+    "scheme_id": "MSE-GIFT",
+    "organization": "SIDBI",
+    "source_url": "https://www.sidbi.in/assets/front/pdf/Circular_MSE_GIFT.pdf",
+    "published_interest_subvention_percent": 2,
+    "eligible_enterprise": "micro or small enterprise subject to scheme criteria",
+    "verification_status": "partial_reference",
+    "application_status": "unknown",
+    "notes": "Check current eligibility, caps, validity and lender requirements; no approval prediction"
+  },
+  {
+    "scheme_id": "ADEETIE",
+    "organization": "BEE",
+    "source_url": "https://beeindia.gov.in/show_content.php?lang=1&level=1&lid=384&ls_id=234",
+    "minimum_sustained_energy_savings_percent": 10,
+    "eligible_enterprise": "eligible MSME in covered sector/cluster",
+    "verification_status": "partial_reference",
+    "application_status": "unknown",
+    "notes": "Annual interest subvention requires sustained savings; verify full criteria and current availability"
+  }
+]

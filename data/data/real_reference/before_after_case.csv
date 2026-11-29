@@ -1,0 +1,2 @@
+case_id,equipment,before_kwh_per_year,after_kwh_per_year,source_url,limitation
+59,utility compressor,207576,133853,https://sidhiee.beeindia.gov.in/documents/Case_Study/59.pdf,no paired production history; not causal model training

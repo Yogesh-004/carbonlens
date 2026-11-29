@@ -1,0 +1,13 @@
+{
+  "version": "IPCC AR6 WG1 GWP100",
+  "source_organization": "IPCC",
+  "source_document": "Climate Change 2021: The Physical Science Basis, Chapter 7",
+  "source_url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-7/",
+  "source_table": "Table 7.15",
+  "values": {
+    "CO2": 1.0,
+    "CH4": 29.8,
+    "N2O": 273.0
+  },
+  "notes": "CH4 is the fossil methane GWP100 value. Biogenic methane has a different GWP and is not used by this registry. GWP values are applied only when gas-specific emission factors are available."
+}

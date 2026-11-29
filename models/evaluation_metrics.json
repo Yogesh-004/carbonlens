@@ -1,0 +1,69 @@
+{
+  "validation": {
+    "naive_persistence": {
+      "mae": 5.725339565051508,
+      "rmse": 12.75216378240004,
+      "r2": 0.8257646054057819,
+      "records": 5242
+    },
+    "ridge": {
+      "mae": 6.981106257913096,
+      "rmse": 12.187221702100544,
+      "r2": 0.8408604804488089,
+      "records": 5242
+    },
+    "hist_gradient_boosting": {
+      "mae": 4.23499707277175,
+      "rmse": 8.993895544800662,
+      "r2": 0.9133308977362917,
+      "records": 5242
+    }
+  },
+  "test": {
+    "naive_persistence": {
+      "mae": 5.055679130103014,
+      "rmse": 11.654708387770496,
+      "r2": 0.8603190624373483,
+      "records": 5242
+    },
+    "ridge": {
+      "mae": 6.334190434915365,
+      "rmse": 11.001182962496147,
+      "r2": 0.8755447866858884,
+      "records": 5242
+    },
+    "hist_gradient_boosting": {
+      "mae": 4.041911506374734,
+      "rmse": 8.105845646186946,
+      "r2": 0.9324335692714167,
+      "records": 5242
+    },
+    "selected_refit": {
+      "mae": 3.9854017442597707,
+      "rmse": 8.096872327744913,
+      "r2": 0.9325830810029552,
+      "records": 5242
+    }
+  },
+  "selected_model": "hist_gradient_boosting",
+  "selection_rule": "lowest validation MAE",
+  "selected_refit_test": {
+    "mae": 3.9854017442597707,
+    "rmse": 8.096872327744913,
+    "r2": 0.9325830810029552,
+    "records": 5242
+  },
+  "improvement_vs_naive_mae_percent": 21.16980445753557,
+  "records": {
+    "total": 34944,
+    "train": 24460,
+    "validation": 5242,
+    "test": 5242
+  },
+  "dataset": {
+    "path": "D:\\01_Projects\\CarbonLens-MSME\\data\\data\\Steel_industry_data.csv",
+    "period_start": "2018-01-02T00:00:00",
+    "period_end": "2018-12-31T23:45:00",
+    "raw_rows": 35040
+  }
+}

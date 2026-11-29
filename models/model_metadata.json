@@ -1,0 +1,108 @@
+{
+  "forecast": {
+    "algorithm": "hist_gradient_boosting",
+    "selected_by": "validation MAE",
+    "target": "Usage_kWh",
+    "horizon": "one 15-minute interval ahead",
+    "features": [
+      "lag_1",
+      "lag_2",
+      "lag_4",
+      "lag_96",
+      "rolling_mean_4",
+      "rolling_mean_96",
+      "rolling_std_96",
+      "reactive_lag_1",
+      "reactive_lag_96",
+      "hour",
+      "minute",
+      "day_of_week",
+      "is_weekend",
+      "nsm",
+      "load_Light_Load",
+      "load_Maximum_Load",
+      "load_Medium_Load"
+    ],
+    "training_period": {
+      "start": "2018-01-02T00:00:00",
+      "end": "2018-09-13T18:45:00"
+    },
+    "validation_period": {
+      "start": "2018-09-13T19:00:00",
+      "end": "2018-11-07T09:15:00"
+    },
+    "test_period": {
+      "start": "2018-11-07T09:30:00",
+      "end": "2018-12-31T23:45:00"
+    },
+    "training_records": 24460,
+    "validation_records": 5242,
+    "test_records": 5242,
+    "metrics": {
+      "naive_persistence": {
+        "mae": 5.055679130103014,
+        "rmse": 11.654708387770496,
+        "r2": 0.8603190624373483,
+        "records": 5242
+      },
+      "ridge": {
+        "mae": 6.334190434915365,
+        "rmse": 11.001182962496147,
+        "r2": 0.8755447866858884,
+        "records": 5242
+      },
+      "hist_gradient_boosting": {
+        "mae": 4.041911506374734,
+        "rmse": 8.105845646186946,
+        "r2": 0.9324335692714167,
+        "records": 5242
+      },
+      "selected_refit": {
+        "mae": 3.9854017442597707,
+        "rmse": 8.096872327744913,
+        "r2": 0.9325830810029552,
+        "records": 5242
+      }
+    }
+  },
+  "anomaly": {
+    "algorithm": "IsolationForest",
+    "features": [
+      "lag_1",
+      "lag_2",
+      "lag_4",
+      "lag_96",
+      "rolling_mean_4",
+      "rolling_mean_96",
+      "rolling_std_96",
+      "reactive_lag_1",
+      "reactive_lag_96",
+      "hour",
+      "minute",
+      "day_of_week",
+      "is_weekend",
+      "nsm",
+      "load_Light_Load",
+      "load_Maximum_Load",
+      "load_Medium_Load"
+    ],
+    "fit_records": 24460,
+    "flagged_total": 13442
+  },
+  "source_dataset": {
+    "sha256": "9b1cee6f9cb9cd9df2b95814ca90a9a2ff15b7f5f1fba0fae3c643e82072eacc",
+    "name": "Steel Industry Energy Consumption",
+    "provider": "UCI Machine Learning Repository (dataset 851)",
+    "url": "https://archive.ics.uci.edu/dataset/851/steel%2Bindustry%2Benergy%2Bconsumption",
+    "path": "D:\\01_Projects\\CarbonLens-MSME\\data\\data\\Steel_industry_data.csv"
+  },
+  "validated_domain": "steel",
+  "known_limitations": [
+    "Load category is lagged one interval; no current-interval load label is used.",
+    "Trained on a single steel plant's 15-minute readings; results do not transfer to Indian textile MSMEs.",
+    "One-interval-ahead forecasting only; longer horizons are not validated.",
+    "No ground-truth anomaly labels exist, so no classification accuracy is reported.",
+    "Anomalies are statistical deviations, not confirmed faults or energy waste."
+  ],
+  "generated_at": "2026-11-28T18:14:58.245133+00:00"
+}

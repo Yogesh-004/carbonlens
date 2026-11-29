@@ -1,0 +1,10 @@
+dataset,status,source,permitted_use
+UCI steel energy,download required,https://archive.ics.uci.edu/dataset/851/steel%2Bindustry%2Benergy%2Bconsumption,steel domain forecasting only
+ASI 2023-24,manual access required,https://microdata.gov.in/nada/index.php/catalog/256,annual cross-sectional after schema review
+Bangladesh dyeing,included,https://www.mdpi.com/2673-7248/2/4/29,benchmark/exploration only
+Indian textile paired monthly data,not acquired,,collect with consent; required for target model
+BEE interventions,included selected records,https://sidhiee.beeindia.gov.in/casestudies,reference not universal predictions
+Textile lifecycle factors,not acquired,https://support.ecoinvent.org/textiles,licensed factors where applicable
+Real bills,not acquired,,collect with consent
+Current tariffs,not acquired,https://www.tnerc.tn.gov.in/,financial calculations after verification
+Finance schemes,partial prior reference,https://sidhiee.beeindia.gov.in/ProjectComponent/ADEETIE,verify eligibility before use

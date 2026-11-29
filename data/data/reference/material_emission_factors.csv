@@ -1,0 +1,8 @@
+factor_id,activity_type,applicable_scope,factor_value,input_unit,output_unit,gas,geography,reporting_year,source_organization,source_document,source_url,source_page_or_table,version,calculation_boundary,verification_status,last_updated
+PENDING-cotton_fibre,cotton_fibre,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-cotton_yarn,cotton_yarn,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-polyester_fibre,polyester_fibre,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-polyester_yarn,polyester_yarn,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-steel,steel,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-paper_packaging,paper_packaging,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28
+PENDING-plastic_packaging,plastic_packaging,3,,kg,kg CO2e,CO2e,unresolved,,,,https://textileexchange.org/,,,Cradle-to-gate boundary must be verified,unavailable,2026-11-28

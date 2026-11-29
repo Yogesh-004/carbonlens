@@ -1,0 +1,16 @@
+factory_id,country,process,year,production_kg,electricity_kwh,energy_intensity_kwh_per_kg,source_url,source_table,review_status
+F1,Bangladesh,dyeing,2019,4330515,15125711,3.49282,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F2,Bangladesh,dyeing,2019,9088174,20034081,2.204412,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F3,Bangladesh,dyeing,2019,4413619,6673371,1.511995,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F4,Bangladesh,dyeing,2019,3639554,7566789,2.079043,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F5,Bangladesh,dyeing,2019,2409076,8099029,3.361882,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F6,Bangladesh,dyeing,2019,4083918,13265449,3.248216,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F7,Bangladesh,dyeing,2019,11193569,21806157,1.948097,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F8,Bangladesh,dyeing,2019,4355228,6595024,1.514278,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F9,Bangladesh,dyeing,2019,4049474,6992793,1.72684,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F10,Bangladesh,dyeing,2019,10702135,65546454,6.124615,https://www.mdpi.com/2673-7248/2/4/29,Table 1,check_source_format
+F11,Bangladesh,dyeing,2019,5223919,9699231,1.856696,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F12,Bangladesh,dyeing,2019,41530362,57402492,1.382181,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F13,Bangladesh,dyeing,2019,2553747,4194361,1.642434,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F14,Bangladesh,dyeing,2019,2895710,4574060,1.579599,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
+F15,Bangladesh,dyeing,2019,3574246,17766474,4.970691,https://www.mdpi.com/2673-7248/2/4/29,Table 1,transcribed
