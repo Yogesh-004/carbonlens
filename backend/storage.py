@@ -31,6 +31,9 @@ import httpx
 from . import config
 
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+# Presigned S3 URLs sign the query string, not a payload; AWS/Supabase require
+# this literal in the canonical request instead of the empty-body hash.
+UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD"
 
 
 def _hmac(key: bytes, msg: str) -> bytes:
@@ -120,6 +123,11 @@ class SupabaseStorage:
     def __init__(self, base_url=None, bucket=None, access_key=None, secret_key=None,
                  region=None, client: httpx.Client | None = None):
         self.base_url = (base_url if base_url is not None else config.SUPABASE_URL).rstrip("/")
+        # The dashboard's S3 page shows the full endpoint
+        # (https://<ref>.storage.supabase.co/storage/v1/s3). Accept it as-is
+        # and build the object path exactly once; also accept the bare host.
+        if self.base_url.endswith("/storage/v1/s3"):
+            self.base_url = self.base_url[: -len("/storage/v1/s3")]
         self.bucket = bucket or config.SUPABASE_STORAGE_BUCKET
         self.access_key = access_key if access_key is not None else config.SUPABASE_S3_ACCESS_KEY
         self.secret_key = secret_key if secret_key is not None else config.SUPABASE_S3_SECRET_KEY
@@ -166,11 +174,11 @@ class SupabaseStorage:
     def delete(self, key: str) -> None:
         self._request("DELETE", key)
 
-    def signed_url(self, key: str, expires_seconds: int = 300) -> str:
+    def signed_url(self, key: str, expires_seconds: int = 300, now=None) -> str:
         """Short-lived presigned GET URL (query-string SigV4)."""
         url = self._url(key)
         parsed = urlsplit(url)
-        now = datetime.now(timezone.utc)
+        now = now or datetime.now(timezone.utc)
         amz_date = now.strftime("%Y%m%dT%H%M%SZ")
         date_stamp = now.strftime("%Y%m%d")
         scope = f"{date_stamp}/{self.region}/s3/aws4_request"
@@ -182,7 +190,7 @@ class SupabaseStorage:
             "X-Amz-SignedHeaders": "host",
         }
         canonical, _ = canonical_request("GET", parsed.path, params,
-                                         {"host": parsed.netloc}, EMPTY_SHA256)
+                                         {"host": parsed.netloc}, UNSIGNED_PAYLOAD)
         string_to_sign = "\n".join([
             "AWS4-HMAC-SHA256", amz_date, scope,
             hashlib.sha256(canonical.encode()).hexdigest(),

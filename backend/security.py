@@ -72,12 +72,23 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _utc_naive() -> datetime:
+    """UTC wall time for DateTime columns without a timezone.
+
+    PostgreSQL converts an aware datetime to the database session timezone
+    before dropping tzinfo, so storing an aware UTC value would silently shift
+    the session TTL by the server's UTC offset. Storing naive UTC and treating
+    it as UTC on read keeps the TTL exact on SQLite and PostgreSQL.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def create_session(db: Session, user: User) -> str:
     token = secrets.token_urlsafe(32)
     db.add(AuthSession(
         user_id=user.id,
         token_hash=_hash_token(token),
-        expires_at=_now() + timedelta(days=max(1, config.SESSION_TTL_DAYS)),
+        expires_at=_utc_naive() + timedelta(days=max(1, config.SESSION_TTL_DAYS)),
     ))
     db.commit()
     return token

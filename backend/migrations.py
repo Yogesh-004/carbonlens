@@ -11,6 +11,7 @@ module fills that gap for databases created by Phase 1:
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
@@ -19,6 +20,43 @@ from sqlalchemy.schema import MetaData
 from .database import Base
 
 log = logging.getLogger("carbonlens.migrations")
+
+# Fixed key for the PostgreSQL session-level advisory lock that serializes
+# schema creation/seeding when more than one process starts at the same time
+# (for example a rolling redeploy). The value is arbitrary but must be stable
+# across every CarbonLens instance sharing a database.
+STARTUP_LOCK_KEY = 0x434C3642  # "CL6B"
+
+
+@contextmanager
+def startup_lock(engine: Engine):
+    """Serialize schema/seed startup across processes on PostgreSQL.
+
+    ``Base.metadata.create_all`` performs a check-then-create, which two
+    concurrent processes can lose: both see a missing table and one fails with
+    a duplicate-object error. PostgreSQL session advisory locks are released
+    automatically if the process dies, so they are safe for container
+    restarts. SQLite is a single-process local default and needs no lock.
+    """
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+
+    connection = engine.connect()
+    try:
+        connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": STARTUP_LOCK_KEY})
+        # End the transaction while keeping the session-level lock held.
+        connection.commit()
+        yield
+    finally:
+        try:
+            connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": STARTUP_LOCK_KEY})
+            connection.commit()
+        except Exception:
+            # Never return a connection that may still hold the lock to the pool.
+            connection.invalidate()
+        finally:
+            connection.close()
 
 # column -> table pairs that must be nullable in the Phase 2 schema
 NULLABLE_REQUIREMENTS = {

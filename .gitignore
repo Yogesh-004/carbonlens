@@ -3,6 +3,8 @@ __pycache__/
 .venv/
 .env
 .env.local
+# Local Supabase/PostgreSQL test environment (real values stay untracked).
+backend/.env.supabase
 node_modules/
 dist/
 *.db

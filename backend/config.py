@@ -109,6 +109,10 @@ def validate_production_config() -> list[str]:
             ) if not value]
             if missing:
                 problems.append("Supabase storage selected but missing env: " + ", ".join(missing) + ".")
+            if not 0 < SUPABASE_SIGNED_URL_TTL_SECONDS <= 604800:
+                problems.append(
+                    "SUPABASE_SIGNED_URL_TTL_SECONDS must be between 1 and 604800 (SigV4 limit)."
+                )
     if problems:
         raise RuntimeError("Unsafe production configuration: " + " ".join(problems))
     return problems

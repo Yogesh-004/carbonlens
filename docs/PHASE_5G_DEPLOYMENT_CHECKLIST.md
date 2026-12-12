@@ -1,5 +1,11 @@
 # Phase 5G Deployment Checklist — Render Free + Supabase Free (PREPARE ONLY)
 
+> **Superseded for Supabase/Render setup by the Phase 6B docs.** Use
+> [`PHASE_6B_SUPABASE_SETUP.md`](PHASE_6B_SUPABASE_SETUP.md) and
+> [`PHASE_6B_DEPLOYMENT_ENVIRONMENT.md`](PHASE_6B_DEPLOYMENT_ENVIRONMENT.md)
+> as the current source of truth. The connection-mode and backup notes below
+> have been corrected; this file remains as the original Phase 5G record.
+
 Status: **not deployed.** No Render service, Supabase project, or account was
 created in this phase; nothing was pushed. Work through this list only after
 explicit user approval. Items marked ☐ need operator action/credentials.
@@ -13,7 +19,7 @@ explicit user approval. Items marked ☐ need operator action/credentials.
 ## B. Supabase project (operator, once approved)
 
 - ☐ Create project (region nearest users); note project ref.
-- ☐ Database: copy the **pooled transaction** connection string (6543) for the app and the **direct** string (5432) for migrations; store both as Render env (never in git).
+- ☐ Database: use the **shared session pooler** connection string (port 5432, user `postgres.<ref>`) for the app. The transaction pooler (6543) does not support the prepared statements the current code uses. Keep a **direct** string (5432) for manual dumps/administration if IPv6 is reachable. Store these only in Render env/password manager (never in git).
 - ☐ Storage: create a **private** bucket named `documents` (matches
   `SUPABASE_STORAGE_BUCKET` default in code; adjust env if renamed).
 - ☐ Storage settings: create S3 access key/secret pair for the project;
@@ -37,6 +43,8 @@ explicit user approval. Items marked ☐ need operator action/credentials.
   `CARBONLENS_COOKIE_SECURE=true`, `DATABASE_URL=<supabase pooled URL>`,
   `STORAGE_BACKEND=supabase`, `SUPABASE_URL`, `SUPABASE_S3_ACCESS_KEY`,
   `SUPABASE_S3_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET=documents`,
+  `SUPABASE_S3_REGION=<copied from Storage → S3>`,
+  `SUPABASE_SIGNED_URL_TTL_SECONDS=300`,
   `CORS_ORIGINS` unset or same-origin, `DOCUMENT_ALLOW_EXTERNAL=false`,
   `GEMINI_API_KEY` empty unless intentionally enabled.
 - ☐ Health Check Path: `/api/health`.
@@ -55,8 +63,10 @@ explicit user approval. Items marked ☐ need operator action/credentials.
 - ☐ Public URL loads over HTTPS; login/register works; cookie is HttpOnly+Secure.
 - ☐ Upload a sample TEST bill → extract → confirm → carbon totals correct.
 - ☐ Restart/redeploy the service → data persists (PostgreSQL + Storage).
-- ☐ Backup drill: `tools/backup_db.py` against the Supabase DB (pg_dump
-  alternative for PostgreSQL) and one restore into a scratch database.
+- ☐ Backup drill: `tools/backup_db.py` is **SQLite-only** and does not work
+  against PostgreSQL. Use `pg_dump`/`supabase db dump` into a scratch database
+  for the DB, and copy private Storage objects separately; Free has no
+  automatic backups.
 - ☐ Confirm unavailable-by-design states render gracefully (TinyLlama off,
   scan OCR only if tesseract is later bundled).
 

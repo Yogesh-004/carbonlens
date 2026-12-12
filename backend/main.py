@@ -15,7 +15,7 @@ from . import config
 from .config import CORS_ORIGINS, GEMINI_API_KEY, GEMINI_MODEL
 from .database import SessionLocal, engine, get_db
 from .engines import industrial_engine
-from .migrations import ensure_schema
+from .migrations import ensure_schema, startup_lock
 from .models.database_models import Activity, Business, Document, Emission, EmissionFactor, User
 from .routes import analytics, auth, businesses, documents, emissions, factors, finance, investments, passport, production, validation
 from .seed import seed_factors
@@ -28,9 +28,13 @@ log = logging.getLogger("carbonlens")
 @asynccontextmanager
 async def lifespan(app):
     config.validate_production_config()
-    ensure_schema(engine)
-    with SessionLocal() as db:
-        seed_factors(db)
+    # Serialize schema creation + factor seeding across processes. Without the
+    # PostgreSQL advisory lock, two instances starting together can both pass
+    # the check-then-create step and one crashes on duplicate objects.
+    with startup_lock(engine):
+        ensure_schema(engine)
+        with SessionLocal() as db:
+            seed_factors(db)
     yield
 
 

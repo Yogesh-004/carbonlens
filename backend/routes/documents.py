@@ -107,7 +107,22 @@ def upload_document(
         extraction_source="none",
     )
     db.add(document)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        # Keep storage and database consistent: if the metadata row cannot be
+        # written, remove the just-uploaded object/file instead of leaving an
+        # orphan that no API path can reach.
+        db.rollback()
+        try:
+            if remote:
+                _storage.SupabaseStorage().delete(stored_reference)
+            else:
+                from pathlib import Path as _Path
+                _Path(stored_reference).unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
     db.refresh(document)
     return document
 

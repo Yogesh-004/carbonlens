@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from reportlab.pdfgen import canvas
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -27,7 +28,7 @@ from backend import config, storage
 from backend.database import Base, engine_kwargs, get_db, normalize_database_url
 from backend.engines import document_engine
 from backend.main import app
-from backend.models.database_models import Activity, Business, Document, User
+from backend.models.database_models import Activity, AuthSession, Business, Document, User
 from backend.seed import seed_factors
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -102,7 +103,7 @@ def test_postgresql_isolated_cluster_roundtrip(tmp_path):
         conn.execute('CREATE DATABASE carbonlens_test')
         conn.close()
 
-        from backend.migrations import ensure_schema
+        from backend.migrations import ensure_schema, startup_lock
         from backend.engines import carbon_engine
 
         url = f'postgresql+psycopg://postgres@127.0.0.1:{port}/carbonlens_test'
@@ -127,8 +128,59 @@ def test_postgresql_isolated_cluster_roundtrip(tmp_path):
                 assert result.status == 'calculated'
                 assert result.kg_co2e == pytest.approx(675)
                 assert db.scalar(select(Business.owner_user_id)) == user.id
+
+                # Session TTL must not shift with the database server timezone.
+                from backend import security
+                token = security.create_session(db, user)
+                session = db.scalar(select(AuthSession).where(
+                    AuthSession.token_hash == security._hash_token(token)))
+                remaining = (session.expires_at.replace(tzinfo=timezone.utc)
+                             - datetime.now(timezone.utc)).total_seconds()
+                assert 6.99 * 86400 < remaining <= 7 * 86400 + 120
+                assert security.resolve_user(db, token) is not None
         finally:
             engine.dispose()
+
+        # Two processes starting together must not race on CREATE TABLE.
+        # The advisory lock serializes schema creation; the loser then sees the
+        # completed schema and performs no work.
+        conn = psycopg.connect(f'host=127.0.0.1 port={port} dbname=postgres user=postgres',
+                               connect_timeout=2)
+        conn.autocommit = True
+        conn.execute('CREATE DATABASE carbonlens_concurrent')
+        conn.close()
+        concurrent_url = f'postgresql+psycopg://postgres@127.0.0.1:{port}/carbonlens_concurrent'
+        barrier = threading.Barrier(2)
+        outcomes: list = []
+        lock = threading.Lock()
+
+        def start_worker():
+            worker_engine = create_engine(normalize_database_url(concurrent_url),
+                                          **engine_kwargs(concurrent_url))
+            try:
+                barrier.wait(timeout=20)
+                with startup_lock(worker_engine):
+                    ensure_schema(worker_engine)
+                with lock:
+                    outcomes.append(True)
+            except Exception as exc:  # pragma: no cover - failure detail
+                with lock:
+                    outcomes.append(exc)
+            finally:
+                worker_engine.dispose()
+
+        workers = [threading.Thread(target=start_worker) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=90)
+        assert outcomes == [True, True], outcomes
+        check_engine = create_engine(normalize_database_url(concurrent_url),
+                                     **engine_kwargs(concurrent_url))
+        try:
+            assert 'users' in inspect(check_engine).get_table_names()
+        finally:
+            check_engine.dispose()
     finally:
         with open(log_path, 'ab') as log_handle:
             subprocess.run([str(bindir / 'pg_ctl'), '-D', str(data_dir), '-m', 'fast', 'stop'],
