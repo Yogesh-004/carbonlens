@@ -121,8 +121,8 @@ run-tests.cmd
 
 Runs the backend pytest suite plus 20 real Chromium workflows against an
 isolated instance (own SQLite/uploads/ports) and a restart-persistence check.
-Latest verified baseline (2026-12-12): **115 backend tests** and
-**136 full verification checks, 0 failures**.
+Latest verified baseline (2026-12-12): **123 backend tests** and
+**144 full verification checks, 0 failures**.
 Reports and screenshots land in `test-artifacts/run-/`.
 
 ## Architecture & documentation
