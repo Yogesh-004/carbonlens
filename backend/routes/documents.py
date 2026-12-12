@@ -10,8 +10,12 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..engines import carbon_engine, document_engine, validation_engine
 from ..engines import document_providers
-from ..models.database_models import Activity, Business, Document, DocumentLineItem, Production
+from ..models.database_models import Activity, Business, Document, DocumentLineItem, Production, User
 from ..models.schemas import ActivityCreate, ActivityRead, ConfirmRequest, DocumentRead, ExtractRequest, ActivityCorrection
+from ..security import (
+    assert_activity_access, assert_business_access, assert_document_access, get_current_user,
+    visible_business_ids,
+)
 
 router = APIRouter(prefix="/api", tags=["documents"])
 
@@ -24,11 +28,11 @@ def _period_from(values: dict) -> str | None:
     return None
 
 
-def _get_document(db: Session, document_id: int) -> Document:
+def _get_document(db: Session, document_id: int, user: User | None = None) -> Document:
     document = db.get(Document, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail=f"Document {document_id} not found.")
-    return document
+    return assert_document_access(db, user, document)
 
 
 @router.post("/documents/upload", response_model=DocumentRead, status_code=201)
@@ -36,44 +40,69 @@ def upload_document(
     business_id: int = Form(...),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    user: User | None = Depends(get_current_user),
 ):
-    if db.get(Business, business_id) is None:
-        raise HTTPException(status_code=404, detail=f"Business {business_id} not found.")
+    assert_business_access(db, user, business_id)
     suffix = __import__('pathlib').Path(file.filename or '').suffix.lower()
     expected_mime = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}.get(suffix)
     if expected_mime and file.content_type not in (expected_mime, 'application/octet-stream', None):
         raise HTTPException(415, 'Document MIME type does not match its extension.')
     content = file.file.read(document_engine.MAX_UPLOAD_BYTES + 1)
+    from .. import storage as _storage
+
+    remote = _storage.config.STORAGE_BACKEND.strip().lower() == "supabase"
     try:
-        path, digest, safe = document_engine.store_upload(
-            business_id, file.filename or "upload", content
-        )
+        if remote:
+            # Validate/digest exactly as local, but store remotely by key.
+            # Duplicate check happens BEFORE the remote write (no orphans).
+            document_engine.validate_upload(file.filename or "upload", content)
+            safe = document_engine.safe_filename(file.filename or "upload")
+            import hashlib as _hashlib
+            import uuid as _uuid
+            digest = _hashlib.sha256(content).hexdigest()
+            existing = db.scalar(select(Document).where(
+                Document.business_id == business_id, Document.sha256 == digest))
+            if existing is not None:
+                raise HTTPException(status_code=409, detail={
+                    "code": "duplicate_file",
+                    "message": "This file has already been uploaded for this business.",
+                    "document_id": existing.id})
+            key = f"{business_id}/{_uuid.uuid4().hex}_{safe}"
+            try:
+                stored_reference = _storage.SupabaseStorage().save(key, content)
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "storage_unavailable", "message": "Object storage is unavailable; upload not stored."}) from exc
+        else:
+            path, digest, safe = document_engine.store_upload(
+                business_id, file.filename or "upload", content
+            )
+            existing = db.scalar(
+                select(Document).where(
+                    Document.business_id == business_id, Document.sha256 == digest
+                )
+            )
+            if existing is not None:
+                path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "duplicate_file",
+                        "message": "This file has already been uploaded for this business.",
+                        "document_id": existing.id,
+                    },
+                )
+            stored_reference = str(path)
     except document_engine.DocumentError as exc:
         raise HTTPException(
             status_code=exc.status, detail={"code": exc.code, "message": str(exc)}
         ) from exc
 
-    existing = db.scalar(
-        select(Document).where(
-            Document.business_id == business_id, Document.sha256 == digest
-        )
-    )
-    if existing is not None:
-        path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "duplicate_file",
-                "message": "This file has already been uploaded for this business.",
-                "document_id": existing.id,
-            },
-        )
-
     document = Document(
         business_id=business_id,
         filename=safe,
         sha256=digest,
-        stored_path=str(path),
+        stored_path=stored_reference,
         status="uploaded",
         extraction_source="none",
     )
@@ -84,19 +113,20 @@ def upload_document(
 
 
 @router.post("/documents/extract")
-def extract_document(payload: ExtractRequest, db: Session = Depends(get_db)):
-    document = _get_document(db, payload.document_id)
+def extract_document(payload: ExtractRequest, db: Session = Depends(get_db),
+                     user: User | None = Depends(get_current_user)):
+    document = _get_document(db, payload.document_id, user)
     if document.status == "confirmed":
         raise HTTPException(status_code=409, detail="Confirmed documents cannot be re-extracted.")
     if not document.stored_path:
         raise HTTPException(status_code=409, detail="Document has no stored file.")
-    from pathlib import Path
+    from .. import storage as _storage
 
-    path = Path(document.stored_path)
-    if not path.exists():
-        raise HTTPException(status_code=410, detail="Stored file is missing from disk.")
     try:
-        extracted = document_providers.extract(path, payload.provider, payload.language)
+        with _storage.materialize(document.stored_path) as path:
+            if path is None or not path.exists():
+                raise HTTPException(status_code=410, detail="Stored file is missing from disk.")
+            extracted = document_providers.extract(path, payload.provider, payload.language)
     except document_engine.DocumentError as exc:
         raise HTTPException(
             status_code=exc.status, detail={"code": exc.code, "message": str(exc)}
@@ -142,10 +172,11 @@ def extract_document(payload: ExtractRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/documents/confirm")
-def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db)):
+def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db),
+                     user: User | None = Depends(get_current_user)):
     if not payload.confirmed:
         raise HTTPException(status_code=422, detail="Explicit confirmation is required.")
-    document = _get_document(db, payload.document_id)
+    document = _get_document(db, payload.document_id, user)
     if document.status == "confirmed":
         raise HTTPException(status_code=409, detail="Document is already confirmed.")
 
@@ -199,6 +230,7 @@ def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db)):
 
     checked = []
     all_errors = []
+    seen_signatures = {}
     for index, item in enumerate(items, start=1):
         outcome = validation_engine.validate_activity(
             db,
@@ -212,6 +244,25 @@ def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db)):
         checked.append(outcome)
         for error in outcome["errors"]:
             all_errors.append({"line": index, **error})
+        # Lines are only stored after every line validates, so an identical
+        # line repeated inside the same confirmation would otherwise pass
+        # the database duplicate check. Compare after unit conversion.
+        normalized = validation_engine.normalized_activity_quantity(item.quantity, item.unit)
+        if normalized is not None:
+            signature = (
+                carbon_engine.resolve_activity_type(item.activity_type or ""),
+                normalized[0],
+                round(normalized[1], 9),
+            )
+            if signature in seen_signatures:
+                all_errors.append({
+                    "line": index,
+                    "code": "duplicate_activity",
+                    "message": "This line duplicates an earlier line in the same confirmation "
+                               "(compared after unit conversion).",
+                })
+            else:
+                seen_signatures[signature] = index
     if all_errors:
         raise HTTPException(
             status_code=422,
@@ -265,6 +316,7 @@ def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db)):
         "period": period,
         "line_items": [item.model_dump() for item in items],
         "corrections": payload.corrections or {},
+        "energy_tariff": payload.energy_tariff,
         "production_quantity": payload.production_quantity,
         "production_unit": payload.production_unit,
         "confirmed_at": datetime.now(timezone.utc).isoformat(),
@@ -284,15 +336,22 @@ def confirm_document(payload: ConfirmRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/documents", response_model=list[DocumentRead])
-def list_documents(business_id: int | None = None, db: Session = Depends(get_db)):
+def list_documents(business_id: int | None = None, db: Session = Depends(get_db),
+                   user: User | None = Depends(get_current_user)):
+    if business_id is not None:
+        assert_business_access(db, user, business_id)
     query = select(Document).order_by(Document.id.desc())
     if business_id is not None:
         query = query.where(Document.business_id == business_id)
+    elif user is not None:
+        query = query.where(Document.business_id.in_(visible_business_ids(db, user) or set()))
     return db.scalars(query).all()
 
 
 @router.post("/activities/manual", response_model=ActivityRead, status_code=201)
-def create_manual_activity(payload: ActivityCreate, db: Session = Depends(get_db)):
+def create_manual_activity(payload: ActivityCreate, db: Session = Depends(get_db),
+                           user: User | None = Depends(get_current_user)):
+    assert_business_access(db, user, payload.business_id)
     outcome = validation_engine.validate_activity(
         db,
         business_id=payload.business_id,
@@ -331,18 +390,22 @@ def create_manual_activity(payload: ActivityCreate, db: Session = Depends(get_db
 
 
 @router.get("/activities", response_model=list[ActivityRead])
-def list_activities(business_id: int | None = None, db: Session = Depends(get_db)):
+def list_activities(business_id: int | None = None, db: Session = Depends(get_db),
+                    user: User | None = Depends(get_current_user)):
+    if business_id is not None:
+        assert_business_access(db, user, business_id)
     query = select(Activity).order_by(Activity.period.desc(), Activity.id.desc())
     if business_id is not None:
         query = query.where(Activity.business_id == business_id)
+    elif user is not None:
+        query = query.where(Activity.business_id.in_(visible_business_ids(db, user) or set()))
     return db.scalars(query).all()
 
 
 @router.put('/activities/{activity_id}', response_model=ActivityRead)
-def correct_activity(activity_id: int, payload: ActivityCorrection, db: Session = Depends(get_db)):
-    activity = db.get(Activity, activity_id)
-    if activity is None:
-        raise HTTPException(404, 'Activity not found.')
+def correct_activity(activity_id: int, payload: ActivityCorrection, db: Session = Depends(get_db),
+                     user: User | None = Depends(get_current_user)):
+    activity = assert_activity_access(db, user, db.get(Activity, activity_id))
     checked = validation_engine.validate_activity(db, business_id=activity.business_id,
         activity_type=activity.activity_type, quantity=payload.quantity, unit=activity.unit,
         period=activity.period, document_id=activity.document_id, exclude_activity_id=activity.id)
@@ -361,11 +424,20 @@ def correct_activity(activity_id: int, payload: ActivityCorrection, db: Session 
 
 
 @router.get('/documents/{document_id}/original')
-def original_document(document_id: int, business_id: int, db: Session = Depends(get_db)):
-    from fastapi.responses import FileResponse
+def original_document(document_id: int, business_id: int, db: Session = Depends(get_db),
+                      user: User | None = Depends(get_current_user)):
+    from fastapi.responses import FileResponse, RedirectResponse
     from pathlib import Path
-    document=_get_document(db,document_id)
+    document=_get_document(db,document_id,user)
     if document.business_id != business_id: raise HTTPException(404,'Document not found in this business.')
+    from .. import storage as _storage
+    if _storage.is_object_key(document.stored_path):
+        # Owner checked above; only now mint a short-lived signed URL.
+        try:
+            url=_storage.SupabaseStorage().signed_url(document.stored_path, _storage.config.SUPABASE_SIGNED_URL_TTL_SECONDS)
+        except Exception as exc:
+            raise HTTPException(503,'Document storage is unavailable.') from exc
+        return RedirectResponse(url,status_code=302)
     path=Path(document.stored_path or '')
     if not path.is_file(): raise HTTPException(404,'Original file is unavailable.')
     return FileResponse(path,media_type=document_engine._mime_for(path.suffix.lower()),filename=document.filename,content_disposition_type='inline')

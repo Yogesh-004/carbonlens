@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..engines import data_registry as registry
 from ..engines import optimizer_engine, recommendation_engine
-from ..models.database_models import Business, InvestmentPlan
+from ..models.database_models import Business, InvestmentPlan, User
 from ..models.schemas import OptimizerRequest, RecommendationRequest
+from ..security import assert_business_access, get_current_user, visible_business_ids
 
 router = APIRouter(prefix="/api", tags=["investments"])
 
@@ -24,11 +25,32 @@ def list_actions():
 
 
 @router.post("/recommendations")
-def recommendations(payload: RecommendationRequest, db: Session = Depends(get_db)):
-    if payload.business_id is not None and db.get(Business,payload.business_id) is None:
-        raise HTTPException(404,'Business not found.')
-    result=recommendation_engine.recommend(payload)
+def recommendations(payload: RecommendationRequest, db: Session = Depends(get_db),
+                    user: User | None = Depends(get_current_user)):
+    if payload.business_id is not None:
+        assert_business_access(db, user, payload.business_id)
+    from ..engines.business_context import resolve_recommendation_inputs
+    resolved = resolve_recommendation_inputs(db, payload.business_id, payload)
+    effective = payload.model_copy(update={
+        'existing_specs': resolved['specs'],
+        'electricity_tariff_inr_per_kwh': resolved['tariff'],
+        'annual_operating_hours': resolved['annual_operating_hours'],
+        'operating_hours_per_day': resolved['operating_hours_per_day'],
+        'operating_days_per_year': resolved['operating_days_per_year'],
+    })
+    result=recommendation_engine.recommend(effective, input_provenance=resolved['provenance'])
     result['inputs']=payload.model_dump()
+    result['effective_inputs']={
+        'existing_specs': resolved['specs'],
+        'electricity_tariff_inr_per_kwh': resolved['tariff'],
+        'annual_operating_hours': resolved['annual_operating_hours'],
+        'operating_hours_per_day': resolved['operating_hours_per_day'],
+        'operating_days_per_year': resolved['operating_days_per_year'],
+        'equipment_id': resolved['equipment_id'],
+        'prefilled_fields': resolved['prefilled_fields'],
+    }
+    result['input_provenance']=resolved['provenance']
+    result['prefilled_fields']=resolved['prefilled_fields']
     for row in result['results']: row['equipment_type']=payload.equipment_type
     if payload.business_id is not None:
         from ..engines.business_context import persist_estimates
@@ -37,9 +59,10 @@ def recommendations(payload: RecommendationRequest, db: Session = Depends(get_db
 
 
 @router.post("/optimizer")
-def optimizer(payload: OptimizerRequest, db: Session = Depends(get_db)):
-    if payload.business_id is not None and db.get(Business, payload.business_id) is None:
-        raise HTTPException(status_code=404, detail="Business not found.")
+def optimizer(payload: OptimizerRequest, db: Session = Depends(get_db),
+              user: User | None = Depends(get_current_user)):
+    if payload.business_id is not None:
+        assert_business_access(db, user, payload.business_id)
     from ..models.database_models import Recommendation
     from ..engines.business_context import context_hash
     for project in payload.projects:
@@ -68,12 +91,17 @@ def optimizer(payload: OptimizerRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/investment-plans")
-def list_plans(business_id: int | None = None, db: Session = Depends(get_db)):
+def list_plans(business_id: int | None = None, db: Session = Depends(get_db),
+               user: User | None = Depends(get_current_user)):
     from sqlalchemy import select
 
+    if business_id is not None:
+        assert_business_access(db, user, business_id)
     query = select(InvestmentPlan).order_by(InvestmentPlan.id.desc())
     if business_id is not None:
         query = query.where(InvestmentPlan.business_id == business_id)
+    elif user is not None:
+        query = query.where(InvestmentPlan.business_id.in_(visible_business_ids(db, user) or set()))
     plans = db.scalars(query).all()
     return [
         {

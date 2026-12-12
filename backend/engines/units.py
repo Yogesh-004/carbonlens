@@ -10,8 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # base units: kg, MJ, litre, km
+# "mt" is a metric tonne (1,000 kg) in Indian business usage, never a
+# megatonne (1e9 kg); the previous 1e9 factor overstated mass by 1e6.
 _DIMENSIONS = {
-    "mass": {"mg": 1e-6, "g": 0.001, "kg": 1.0, "tonne": 1000.0, "t": 1000.0, "mt": 1e9},
+    "mass": {"mg": 1e-6, "g": 0.001, "kg": 1.0, "tonne": 1000.0, "t": 1000.0, "mt": 1000.0},
     "energy": {"MJ": 1.0, "GJ": 1000.0, "TJ": 1e6, "kWh": 3.6, "MWh": 3600.0, "Wh": 0.0036},
     "volume": {"ml": 0.001, "l": 1.0, "litre": 1.0, "litres": 1.0, "m3": 1000.0},
     "distance": {"m": 0.001, "km": 1.0, "mile": 1.609344, "miles": 1.609344},
@@ -32,6 +34,10 @@ ALIASES = {
     "tonne": "tonne",
     "tonnes": "tonne",
     "mt": "mt",
+    "metric_tonne": "mt",
+    "metric_tonnes": "mt",
+    "metric_ton": "mt",
+    "metric_tons": "mt",
     "l": "l",
     "lt": "l",
     "ltr": "l",

@@ -1,4 +1,6 @@
 -r requirements.txt
+# Test-only dependencies (kept out of the production image).
+pytest>=8,<10
 opencv-python-headless>=4.10,<5
 pypdfium2>=4,<6
 # Browser automation uses the official Playwright JavaScript package, orchestrated by pytest/Python.

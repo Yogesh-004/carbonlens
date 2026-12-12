@@ -1,0 +1,49 @@
+# Build-context exclusions (Phase 5H).
+# The image must never contain local databases, uploaded private documents,
+# real .env files, Git history or development-only caches.
+
+# Version control / editor state
+.git
+.gitignore
+.gitattributes
+
+# Python virtualenv and caches
+.venv
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.pytest_cache
+
+# Local runtime state: secrets, databases, uploads, logs, backups
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/*.restore-tmp
+backend/uploads
+logs
+tmp
+backups
+.runtime
+.runtime-paths.json
+**/.pytest_cache
+
+# Frontend dev artifacts (rebuilt in the node build stage)
+frontend/node_modules
+frontend/dist
+frontend/.npm-cache
+
+# Tests, reports and local launchers are not part of the runtime image
+tests
+test-artifacts
+docs
+pytest.ini
+README.md
+run-tests.cmd
+run-demo.cmd
+start-local.cmd
+start-local.ps1

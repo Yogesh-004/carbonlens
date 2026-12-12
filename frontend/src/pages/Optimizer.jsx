@@ -6,6 +6,7 @@ import {
   Empty,
   Field,
   InfoNote,
+  Loading,
   NumberInput,
   Panel,
   Select,
@@ -47,6 +48,7 @@ export default function Optimizer({ business, workflow, onError, onNavigate }) {
   const [factor, setFactor] = useState(null);
   const [reference, setReference] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [optionsLoaded, setOptionsLoaded] = useState(!business);
 
   useEffect(() => {
     api
@@ -59,7 +61,7 @@ export default function Optimizer({ business, workflow, onError, onNavigate }) {
       .catch((err) => onError(err.message));
   }, []);
 
-  useEffect(()=>{if(business) api.investmentOptions(business.id).then(rows=>{if(rows.length)setProjects(rows.map(row=>({...row,depends_on:row.depends_on.join(','),mutually_exclusive_with:row.mutually_exclusive_with.join(',')})));}).catch(e=>onError(e.message));},[business?.id]);
+  useEffect(()=>{if(business){setOptionsLoaded(false);api.investmentOptions(business.id).then(rows=>{if(rows.length)setProjects(rows.map(row=>({...row,depends_on:row.depends_on.join(','),mutually_exclusive_with:row.mutually_exclusive_with.join(',')})));}).catch(e=>onError(e.message)).finally(()=>setOptionsLoaded(true));}else setOptionsLoaded(true);},[business?.id]);
   function update(index, patch) {
     setProjects((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
@@ -143,6 +145,8 @@ export default function Optimizer({ business, workflow, onError, onNavigate }) {
     }
   }
 
+  if (!optionsLoaded) return <Loading label="Loading investment options…" />;
+
   return (
     <>
       <Panel
@@ -154,6 +158,9 @@ export default function Optimizer({ business, workflow, onError, onNavigate }) {
         <form className="form-grid" onSubmit={run}>
           <Field label="Budget (INR)">
             <NumberInput min={0} step="any" value={budget} onChange={setBudget} />
+          </Field>
+          <Field label="Budget slider" hint="Drag to preview budgets; the numeric field stays authoritative.">
+            <input type="range" min={0} max={1000000} step={1000} aria-label="Budget slider" value={Math.min(Number(budget) || 0, 1000000)} onChange={(e) => setBudget(Number(e.target.value))} />
           </Field>
           <Field label="Objective">
             <Select value={objective} onChange={setObjective} options={OBJECTIVES} />

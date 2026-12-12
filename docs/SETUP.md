@@ -20,13 +20,13 @@ The existing local environment used CPython 3.12.14, OpenCV 4.12.0, NumPy 2.2.6,
 
 ## PDF and OCR
 
-PyMuPDF was unavailable from the package installer on this machine. Once registry access works:
+PyMuPDF is now installed in `.venv` (1.28.2) and is the active PDF adapter for text extraction and scan rendering:
 
 ```bat
 .venv\Scripts\python.exe -m pip install "pymupdf>=1.24,<2"
 ```
 
-The engine automatically prefers PyMuPDF for both text and scan rendering. Until then, pypdf extracts digital text and pypdfium2 renders scanned pages. PDF report content checks use PyMuPDF when present and explicitly record the pypdf fallback otherwise.
+If it cannot be installed, the engine automatically falls back to pypdf for digital text and pypdfium2 for rendered pages; that path was the exercised one before PyMuPDF became available. PDF report content checks use PyMuPDF when present and explicitly record the pypdf fallback otherwise.
 
 Default scanned-document OCR on this Windows machine uses the installed Windows English recognizer, invoked locally through Windows Runtime APIs. The only exercised language is English. OpenCV performs grayscale and Otsu preprocessing; source files are never overwritten.
 
@@ -120,3 +120,44 @@ Commands remain `start-local.cmd`, `run-tests.cmd`, and `run-demo.cmd`. The demo
 Compatible saved-model inference uses the installed scikit-learn environment. If the main venv lacks it, this machine uses the existing Python 3.13 runtime through `tools/local_runtime.py`. Set `CARBONLENS_ML_PYTHON` for a different compatible runtime; normal installations with scikit-learn in the venv use it directly. No training runs at startup or during demonstration inference.
 
 Remaining limits: local unauthenticated demonstration only; field-level extraction remains fallible and requires review; real business monthly forecasting is not fabricated from sparse bills; fuel quantities in litres still require verified density/conversion data; material/freight factors absent from the supplied pack remain blocked. Green-finance criteria are preliminary reference records and require provider verification. Passport results are comparisons, not certified credits or independently verified causal savings. Arbitrary overlapping savings without identified groups still require engineering review. Portable deployment and authenticated commercial operation are separate work.
+
+## Production deployment (Phase 5)
+
+Authentication is **off by default** for local development/tests (anonymous
+single-user mode). For any public deployment you must enable it; the server
+refuses to boot in production mode with unsafe settings:
+
+```ini
+# backend/.env  (never commit)
+APP_ENV=production
+CARBONLENS_REQUIRE_AUTH=true
+CARBONLENS_COOKIE_SECURE=true
+CORS_ORIGINS=https://your-domain.example
+CARBONLENS_SESSION_TTL_DAYS=7
+# CARBONLENS_CLAIM_CODE=  # only if legacy businesses must be claimed
+```
+
+With the prepared container artifacts (single worker; persistent `/data`
+volume for the SQLite database and uploads; backend also serves the built
+frontend so cookies stay first-party):
+
+```bash
+docker compose up -d --build
+curl https://your-domain.example/api/health
+```
+
+Backups (stop-the-world not required; uses SQLite's online backup API, then
+copy off-box):
+
+```bat
+.venv\Scripts\python.exe -m tools.backup_db
+.venv\Scripts\python.exe -m tools.restore_db --from backups\carbonlens-YYYYMMDD-HHMMSS.db --to backend\carbonlens.db --force
+```
+
+Existing records are preserved by the additive schema migration
+(new `users`/`auth_sessions` tables, nullable `businesses.owner_user_id`);
+legacy businesses stay unclaimed/invisible until claimed with
+`CARBONLENS_CLAIM_CODE`. Full decision, host comparison and go-live
+checklist: `docs/PHASE_5_DEPLOYMENT_DECISION.md`. Security findings:
+`docs/PHASE_5_SECURITY_REPORT.md`. The application was **not** publicly
+deployed as part of Phase 5 (awaiting operator approval/hosting).

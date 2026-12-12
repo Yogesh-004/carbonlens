@@ -264,7 +264,24 @@ export default function PassportPage({ business, onError, onNavigate }) {
             <Stat label="Estimated avoided CO2" value={avoided?.kg_co2e != null ? `${fmt(avoided.kg_co2e / 1000, 3)} tCO₂` : 'Unavailable'} hint={avoided?.blocked || ''} />
             <Stat label="Savings for compared period" value={result.financial.period_savings_inr != null ? money(result.financial.period_savings_inr) : '—'} hint={result.financial.tariff_inr_per_kwh ? `@ ₹${result.financial.tariff_inr_per_kwh}/kWh; not annualized` : 'No tariff'} />
             <Stat label="Verification" value={result.verification_status.replaceAll('_', ' ')} tone="warn" />
+            <Stat label="Absolute emissions change" value={result.emissions?.signed_change_kg_co2 != null ? `${fmt(result.emissions.signed_change_kg_co2, 1)} kg CO2` : 'Unavailable'} hint={result.emissions?.direction ? `Direction: ${result.emissions.direction}` : ''} tone={result.emissions?.direction === 'reduction' ? 'good' : 'warn'} />
           </div>
+          {result.carbon_accounting && (
+            <div>
+              <h3>Emissions by scope (stored inventory)</h3>
+              <ul className="kv">
+                {(result.carbon_accounting.by_scope_detail || []).map((entry) => (
+                  <li key={entry.scope_label}><span>{entry.scope_label} ({entry.emissions_label})</span><strong>{fmt(entry.kg, 2)} kg {entry.emissions_label.replace('2', '₂')}</strong></li>
+                ))}
+              </ul>
+              <p className="muted small">Coverage: {result.carbon_accounting.coverage?.calculated} of {result.carbon_accounting.coverage?.activities} activities calculated; {result.carbon_accounting.coverage?.blocked} blocked/excluded (never counted as zero).</p>
+            </div>
+          )}
+          {result.energy_production && (
+            <p className="muted small">
+              Baseline record: {result.energy_production.baseline?.available ? `${fmt(result.energy_production.baseline.electricity_kwh, 0)} kWh confirmed` : 'unavailable in stored records'} · Current record: {result.energy_production.current?.available ? `${fmt(result.energy_production.current.electricity_kwh, 0)} kWh confirmed` : 'unavailable in stored records'}.
+            </p>
+          )}
           <ul className="kv">
             <li><span>Interpretation</span><strong>{result.efficiency_interpretation}</strong></li>
               <li><span>Baseline intensity</span><strong>{result.production.baseline_intensity_kwh_per_unit != null ? `${fmt(result.production.baseline_intensity_kwh_per_unit, 4)} kWh/${result.production.unit || 'unit'}` : '—'}</strong></li>

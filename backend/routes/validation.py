@@ -6,13 +6,18 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..engines import validation_engine
 from ..engines.units import UnitConversionError, convert, supported_units
+from ..models.database_models import User
 from ..models.schemas import UnitConvertRequest, ValidationRequest
+from ..security import assert_business_access, get_current_user
 
 router = APIRouter(prefix="/api", tags=["validation"])
 
 
 @router.post("/validation/activity")
-def validate_activity(payload: ValidationRequest, db: Session = Depends(get_db)):
+def validate_activity(payload: ValidationRequest, db: Session = Depends(get_db),
+                      user: User | None = Depends(get_current_user)):
+    if payload.business_id is not None:
+        assert_business_access(db, user, payload.business_id)
     outcome = validation_engine.validate_activity(
         db,
         business_id=payload.business_id,

@@ -46,7 +46,7 @@
         "records": 5242
       },
       "ridge": {
-        "mae": 6.334190434915365,
+        "mae": 6.3341904349153655,
         "rmse": 11.001182962496147,
         "r2": 0.8755447866858884,
         "records": 5242
@@ -104,5 +104,5 @@
     "No ground-truth anomaly labels exist, so no classification accuracy is reported.",
     "Anomalies are statistical deviations, not confirmed faults or energy waste."
   ],
-  "generated_at": "2026-11-28T18:14:58.245133+00:00"
+  "generated_at": "2026-12-11T03:38:23.491940+00:00"
 }

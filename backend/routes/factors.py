@@ -13,9 +13,7 @@ router = APIRouter(prefix="/api/factors", tags=["factors"])
 
 
 def _to_read(row: EmissionFactor) -> FactorRead:
-    available = row.factor_value is not None and (
-        (row.verification_status or "").lower() != "unavailable"
-    )
+    available = registry.factor_is_available(row.factor_value, row.verification_status)
     return FactorRead(
         factor_id=row.factor_id or str(row.id),
         activity_type=row.activity_type,

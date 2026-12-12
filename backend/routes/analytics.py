@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..engines import data_registry as registry
 from ..engines import industrial_engine
-from ..models.database_models import Business
+from ..models.database_models import Business, User
+from ..security import assert_business_access, get_current_user
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -82,9 +83,8 @@ def datasets():
 
 
 @router.post("/baseline")
-def train_baseline(business_id: int, db: Session = Depends(get_db)):
-    if db.get(Business, business_id) is None:
-        raise HTTPException(status_code=404, detail=f"Business {business_id} not found.")
+def train_baseline(business_id: int, db: Session = Depends(get_db), user: User | None = Depends(get_current_user)):
+    assert_business_access(db, user, business_id)
     return industrial_engine.train_baseline(db, business_id)
 
 @router.get('/steel-inference')

@@ -9,13 +9,15 @@ import {
   YAxis,
 } from 'recharts';
 import { api } from '../api';
-import { Badge, Empty, Loading, Panel, Stat, fmt } from '../components/ui.jsx';
+import { Badge, Empty, Field, Loading, Panel, Select, Stat, fmt } from '../components/ui.jsx';
 
 export default function Carbon({ business, onError, onNavigate }) {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
   const [corrections, setCorrections] = useState({});
+  const [periodFilter, setPeriodFilter] = useState('');
+  const [scopeFilter, setScopeFilter] = useState('');
 
   async function correct(row) {
     try { await api.correctActivity(row.activity_id, Number(corrections[row.activity_id] ?? row.quantity)); await load(); }
@@ -56,6 +58,8 @@ export default function Carbon({ business, onError, onNavigate }) {
   if (!summary) return <Empty title="No inventory available" />;
 
   const scopeEntries = Object.entries(summary.by_scope || {});
+  const filteredRows = (summary.rows || []).filter((row) =>
+    (!periodFilter || row.period === periodFilter) && (!scopeFilter || String(row.scope) === scopeFilter));
   const monthData = (summary.by_month || []).map((row) => ({
     period: row.period,
     tonnes: Number(row.t_co2e.toFixed(4)),
@@ -67,7 +71,10 @@ export default function Carbon({ business, onError, onNavigate }) {
       <button onClick={()=>onNavigate?.("industrial")}>Analyze My Energy Usage</button>
       <div className="stat-grid">
         <Stat label="Total calculated" value={`${fmt(summary.total_t_co2e, 4)} t${(summary?.emissions_label || "CO2e").replace("2", "\u2082")}`} hint="Sum of persisted calculation rows" tone="accent" />
-        {scopeEntries.map(([scope, kg]) => (
+        {(summary.by_scope_detail?.length ? summary.by_scope_detail : []).map((entry) => (
+          <Stat key={entry.scope_label} label={entry.scope_label} value={`${fmt(entry.t, 4)} t${entry.emissions_label.replace("2", "\u2082")}`} hint={`${fmt(entry.kg, 2)} kg ${entry.emissions_label.replace("2", "\u2082")}`} />
+        ))}
+        {!summary.by_scope_detail?.length && scopeEntries.map(([scope, kg]) => (
           <Stat key={scope} label={scope} value={`${fmt(kg / 1000, 4)} t${(summary?.emissions_label || "CO2e").replace("2", "\u2082")}`} hint={`${fmt(kg, 2)} kg`} />
         ))}
         <Stat
@@ -86,11 +93,11 @@ export default function Carbon({ business, onError, onNavigate }) {
             <div className="chart">
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={monthData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e3ece7" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cfcfc6" vertical={false} />
                   <XAxis dataKey="period" tick={{ fontSize: 12 }} />
                   <YAxis tick={{ fontSize: 12 }} unit=" t" />
                   <Tooltip formatter={(value) => [`${value} t${(summary?.emissions_label || "CO2e").replace("2", "\u2082")}`, 'Emissions']} />
-                  <Bar dataKey="tonnes" fill="#1c6b52" radius={[5, 5, 0, 0]} />
+                  <Bar isAnimationActive={false} dataKey="tonnes" fill="#177a5b" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -105,7 +112,7 @@ export default function Carbon({ business, onError, onNavigate }) {
               {summary.by_activity_type.map((row) => (
                 <li key={row.activity_type}>
                   <span>{row.activity_type.replaceAll('_', ' ')}</span>
-                  <strong>{fmt(row.t_co2e, 4)} t{summary.emissions_label.replace("2", "\u2082")}</strong>
+                  <strong>{fmt(row.t_co2e, 4)} t{(row.emissions_label || summary.emissions_label).replace("2", "\u2082")}</strong>
                 </li>
               ))}
             </ul>
@@ -122,8 +129,19 @@ export default function Carbon({ business, onError, onNavigate }) {
             Confirm a document or add a manual activity, then calculate.
           </Empty>
         ) : (
+          <>
+          <div className="form-grid">
+            <Field label="Filter period">
+              <Select value={periodFilter} onChange={setPeriodFilter} options={[{ value: '', label: 'All periods' }, ...[...new Set(summary.rows.map((row) => row.period))].map((period) => ({ value: period, label: period }))]} />
+            </Field>
+            <Field label="Filter scope">
+              <Select value={scopeFilter} onChange={setScopeFilter} options={[{ value: '', label: 'All scopes' }, { value: '1', label: 'Scope 1' }, { value: '2', label: 'Scope 2' }, { value: '3', label: 'Scope 3' }]} />
+            </Field>
+          </div>
+          <p className="muted small">Filters affect this list only; totals above remain unfiltered. Showing {filteredRows.length} of {summary.rows.length} rows.</p>
+          {filteredRows.length === 0 ? <Empty title="No rows match these filters" /> : (
           <div className="record-list">
-            {summary.rows.map((row) => (
+            {filteredRows.map((row) => (
               <details className="record" key={row.activity_id}>
                 <summary>
                   <span>
@@ -144,7 +162,7 @@ export default function Carbon({ business, onError, onNavigate }) {
                         <th>Gas</th>
                         <th>Value</th>
                         <th>kg gas</th>
-                        <th>kg CO₂e</th>
+                        <th>{row.emissions_label === 'CO2' ? 'kg CO₂' : 'kg CO₂e'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -171,6 +189,8 @@ export default function Carbon({ business, onError, onNavigate }) {
               </details>
             ))}
           </div>
+          )}
+          </>
         )}
       </Panel>
 

@@ -31,7 +31,9 @@ ALIASES = {
     "lpg": "lpg",
     "natural_gas": "natural_gas",
     "naturalgas": "natural_gas",
-    "gas": "natural_gas",
+    # NOTE: the ambiguous bare alias "gas" is deliberately NOT mapped.
+    # "gas" could mean natural gas, LPG or another fuel; callers must
+    # state the actual fuel (natural_gas, lpg, ...) explicitly.
     "cotton": "cotton_fibre",
     "cotton_fibre": "cotton_fibre",
     "cotton_yarn": "cotton_yarn",
@@ -46,6 +48,17 @@ ALIASES = {
 }
 
 SCOPE_LABELS = {1: "Scope 1", 2: "Scope 2", 3: "Scope 3"}
+
+
+def label_for_gases(gases) -> str:
+    """'CO2' only when every contributing gas row is CO2.
+
+    CEA grid factors are CO2-only (Scope 2), so their numeric result is
+    kg CO2. Scope 1 fuel factors cover CO2 + CH4 + N2O converted with
+    GWP100, so their result is kg CO2e. Labels never change numbers.
+    """
+    values = [(g or "").strip().upper() for g in gases]
+    return "CO2" if values and all(g == "CO2" for g in values) else "CO2e"
 
 
 def resolve_activity_type(raw: str) -> str:
@@ -87,6 +100,7 @@ class CalculationResult:
     emissions: list[dict[str, Any]] = field(default_factory=list)
     kg_co2e: float | None = None
     t_co2e: float | None = None
+    emissions_label: str | None = None
     formula: str | None = None
     gwp_set: str | None = None
     warnings: list[str] = field(default_factory=list)
@@ -300,11 +314,20 @@ def calculate(
     result.emissions = emissions
     result.kg_co2e = total_kg
     result.t_co2e = total_kg / 1000.0
-    result.formula = (
-        " + ".join(parts)
-        + f"; CO2e = sum(kg gas x GWP100) = {total_kg:.6g} kg CO2e "
-        + f"({result.gwp_set})."
-    )
+    result.emissions_label = label_for_gases(e["gas"] for e in emissions)
+    if result.emissions_label == "CO2":
+        result.formula = (
+            " + ".join(parts)
+            + f"; CO2 = sum(kg CO2 x GWP100) = {total_kg:.6g} kg CO2 "
+            + f"({result.gwp_set}; CO2-only factor, GWP=1, so the numeric "
+            "value also equals kg CO2e for this factor)."
+        )
+    else:
+        result.formula = (
+            " + ".join(parts)
+            + f"; CO2e = sum(kg gas x GWP100) = {total_kg:.6g} kg CO2e "
+            + f"({result.gwp_set})."
+        )
 
     if any((f.verification_status or "") == "published_reference" for f in factors):
         result.warnings.append(
@@ -392,8 +415,11 @@ def emissions_summary(db: Session, business_id: int) -> dict:
         by_activity.setdefault(emission.activity_id, []).append(emission)
 
     totals_by_scope: dict[str, float] = {}
+    gases_by_scope: dict[int, list[str]] = {}
     by_month: dict[str, float] = {}
+    gases_by_month: dict[str, list[str]] = {}
     by_type: dict[str, float] = {}
+    gases_by_type: dict[str, list[str]] = {}
     rows = []
     blocked = []
 
@@ -405,8 +431,11 @@ def emissions_summary(db: Session, business_id: int) -> dict:
             totals_by_scope[SCOPE_LABELS.get(scope, f"Scope {scope}")] = (
                 totals_by_scope.get(SCOPE_LABELS.get(scope, f"Scope {scope}"), 0.0) + kg
             )
+            gases_by_scope.setdefault(scope, []).extend(e.gas for e in rows_for_activity)
             by_month[activity.period] = by_month.get(activity.period, 0.0) + kg
+            gases_by_month.setdefault(activity.period, []).extend(e.gas for e in rows_for_activity)
             by_type[activity.activity_type] = by_type.get(activity.activity_type, 0.0) + kg
+            gases_by_type.setdefault(activity.activity_type, []).extend(e.gas for e in rows_for_activity)
             rows.append(
                 {
                     "activity_id": activity.id,
@@ -416,7 +445,7 @@ def emissions_summary(db: Session, business_id: int) -> dict:
                     "quantity": activity.quantity,
                     "unit": activity.unit,
                     "scope": scope,
-                    "emissions_label": "CO2" if all(e.gas == "CO2" for e in rows_for_activity) else "CO2e",
+                    "emissions_label": label_for_gases(e.gas for e in rows_for_activity),
                     "kg_co2e": kg,
                     "t_co2e": kg / 1000.0,
                     "factors": [
@@ -452,19 +481,41 @@ def emissions_summary(db: Session, business_id: int) -> dict:
             )
 
     total_kg = sum(totals_by_scope.values())
+    by_scope_detail = [
+        {
+            "scope": scope,
+            "scope_label": SCOPE_LABELS.get(scope, f"Scope {scope}"),
+            "emissions_label": label_for_gases(gases_by_scope.get(scope, [])),
+            "kg": totals_by_scope[SCOPE_LABELS.get(scope, f"Scope {scope}")],
+            "t": totals_by_scope[SCOPE_LABELS.get(scope, f"Scope {scope}")] / 1000.0,
+        }
+        for scope in sorted(gases_by_scope)
+    ]
     return {
         "business_id": business_id,
-        "emissions_label": "CO2" if emissions and all(e.gas == "CO2" for e in emissions) else "CO2e",
+        "emissions_label": label_for_gases(e.gas for e in emissions) if emissions else "CO2e",
         "inventory_status": "partial_inventory",
         "total_kg_co2e": total_kg,
         "total_t_co2e": total_kg / 1000.0,
         "by_scope": totals_by_scope,
+        "by_scope_labels": {entry["scope_label"]: entry["emissions_label"] for entry in by_scope_detail},
+        "by_scope_detail": by_scope_detail,
         "by_month": [
-            {"period": period, "kg_co2e": value, "t_co2e": value / 1000.0}
+            {
+                "period": period,
+                "kg_co2e": value,
+                "t_co2e": value / 1000.0,
+                "emissions_label": label_for_gases(gases_by_month.get(period, [])),
+            }
             for period, value in sorted(by_month.items())
         ],
         "by_activity_type": [
-            {"activity_type": key, "kg_co2e": value, "t_co2e": value / 1000.0}
+            {
+                "activity_type": key,
+                "kg_co2e": value,
+                "t_co2e": value / 1000.0,
+                "emissions_label": label_for_gases(gases_by_type.get(key, [])),
+            }
             for key, value in sorted(by_type.items(), key=lambda item: -item[1])
         ],
         "rows": rows,

@@ -1,4 +1,6 @@
-const BASE = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+// Dev: Vite on :5173 talks to the API on :8000. Production builds default to
+// same-origin (the backend serves dist/), keeping session cookies first-party.
+const BASE = (import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000')).replace(/\/$/, '');
 
 export { BASE };
 
@@ -41,7 +43,7 @@ export async function request(path, { method = 'GET', body, headers = {} } = {})
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const response = await fetch(BASE + path, init);
+  const response = await fetch(BASE + path, { credentials: 'include', ...init });
   const result = await parse(response);
   if (method !== 'GET') window.dispatchEvent(new Event('carbonlens:changed'));
   return result;
@@ -52,6 +54,11 @@ export function downloadUrl(path) {
 }
 
 export const api = {
+  me: () => request('/api/auth/me'),
+  register: (payload) => request('/api/auth/register', { method: 'POST', body: payload }),
+  login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  claimBusiness: (payload) => request('/api/auth/claim-business', { method: 'POST', body: payload }),
   workflow: id => request(`/api/businesses/${id}/workflow`),
   energy: id => request(`/api/businesses/${id}/energy`),
   analyze: id => request(`/api/businesses/${id}/analyze`,{method:'POST'}),
@@ -59,6 +66,8 @@ export const api = {
   selectRecommendation: (id,rid) => request(`/api/businesses/${id}/recommendations/${rid}/select`,{method:'POST'}),
   investmentOptions: id => request(`/api/businesses/${id}/investment-options`),
   implementations: id => request(`/api/businesses/${id}/implementations`),
+  investmentTracking: id => request(`/api/businesses/${id}/investment-tracking`),
+  impact: (id, params) => request(`/api/businesses/${id}/impact?${new URLSearchParams(params)}`),
   saveImplementation: (id,body) => request(`/api/businesses/${id}/implementations`,{method:'POST',body}),
   passportPrefill: (id,params) => request(`/api/businesses/${id}/passport-prefill?${new URLSearchParams(params)}`),
   example: () => request('/api/examples/initialize',{method:'POST'}),
@@ -111,6 +120,9 @@ export const api = {
   production: (businessId) => request(`/api/production/${businessId}`),
   saveProduction: (payload) => request('/api/production', { method: 'POST', body: payload }),
 
+  energyIntensity: (id, granularity = 'monthly') =>
+    request(`/api/businesses/${id}/energy-intensity?granularity=${granularity}`),
+  dataReadiness: (id) => request(`/api/businesses/${id}/data-readiness`),
   modelStatus: () => request('/api/analytics/model-status'),
   forecast: (limit = 192) => request(`/api/analytics/forecast?limit=${limit}`),
   anomalies: (limit = 192) => request(`/api/analytics/anomalies?limit=${limit}`),

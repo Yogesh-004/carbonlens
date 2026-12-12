@@ -28,7 +28,14 @@ NULLABLE_REQUIREMENTS = {
 
 
 def _rebuild_table(engine: Engine, table) -> None:
-    """Rebuild ``table`` with the current model definition, preserving rows."""
+    """Rebuild ``table`` with the current model definition, preserving rows.
+
+    SQLite-only: the rebuild uses PRAGMA commands. On PostgreSQL the
+    NOT-NULL relaxation path is not applicable (fresh schemas are created
+    by create_all), so callers must skip rebuilds on other dialects."""
+    if engine.dialect.name != "sqlite":
+        raise RuntimeError("Table rebuild migration is only supported on SQLite; "
+                           "on PostgreSQL create the schema fresh or migrate with ALTER TABLE.")
     tmp_name = f"{table.name}__migrating"
     tmp = table.to_metadata(MetaData(), name=tmp_name)
     with engine.begin() as conn:
@@ -70,6 +77,12 @@ def ensure_schema(engine: Engine) -> list[str]:
         if inspector.has_table(table_name) and _needs_rebuild(
             inspector, table_name, required
         ):
+            if engine.dialect.name != "sqlite":
+                log.warning("Skipping SQLite table rebuild for %s on %s; "
+                            "relax the constraint with a dialect-specific ALTER TABLE if required.",
+                            table_name, engine.dialect.name)
+                actions.append(f"skipped_rebuild_non_sqlite {table_name}")
+                continue
             table = Base.metadata.tables[table_name]
             _rebuild_table(engine, table)
             actions.append(f"rebuilt {table_name} to relax NOT NULL constraints")

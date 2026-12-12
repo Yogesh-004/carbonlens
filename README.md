@@ -1,70 +1,152 @@
-## Integrated local MVP (v0.3)
+# CarbonLens MSME
 
-Start with `start-local.cmd`, run the isolated regression suite with `run-tests.cmd`, or watch the actual Guided Example with `run-demo.cmd`. The launcher prints the active URL; the current workspace is running at http://127.0.0.1:5175 (API 8002), preserving older servers.
+**Measure. Analyze. Improve. Prove. Finance.**
 
-The app now connects saved business records, local TinyLlama extraction, automatic carbon calculations, numerical business energy analysis, persisted recommendations, investment optimization, implementation tracking, linked passports and financing preparation. Overview offers **My Business** and **Explore a Guided Example**. Example inputs are labelled, editable and excluded from ML training.
+CarbonLens turns an Indian MSME's real electricity bills, fuel records and
+production data into an auditable carbon footprint, explains unusual energy
+use, prioritizes cost-effective investments, tracks whether improvements
+actually happened, and packages the evidence into a Carbon Passport and a
+green-finance readiness checklist.
 
-Final executed verification: **64 passed, zero failed** (43 backend tests, 20 real headed Playwright workflows, one backend restart persistence check). Actual TinyLlama inference, Windows English OCR, saved UCI steel-model inference, PDF output and finance export were exercised. Build passed. See `test-artifacts/run-/20261129-212249-6f5cf5/report.md` and [setup and limitations](docs/SETUP.md).
+![Dashboard (desktop)](docs/assets/dashboard-desktop.png)
 
-TinyLlama requires the already installed Ollama model for LLM interpretation. Explicitly labelled rules/manual fallback remains available. Business forecasts are not invented from sparse monthly bills; steel predictions remain a separate 15-minute demonstration. Unsupported fuel-volume and Scope 3 factors remain blocked. Local use only; no authenticated commercial deployment is claimed.
+## The problem
 
-﻿# CarbonLens MSME
+Small manufacturers know their electricity bills are rising but cannot answer
+four questions with evidence: *What is my footprint? Why did energy use spike?
+Which improvement pays back first? Can I prove the improvement to a buyer or a
+lender?* Generic calculators hide missing factors behind zeros, mix CO2 with
+CO2e, guess savings percentages, and present steel-plant models as if they
+understood a knitting unit. CarbonLens was built to refuse all of that.
 
-Functional local hackathon prototype, continued from the existing implementation. Existing business data, reference datasets and saved UCI models are preserved. No Gemini key is required for the default document workflow.
+## The solution — five connected engines
 
-## Windows commands
+1. **Carbon Accounting** — period-matched CEA/IPCC factors with scope-correct
+   CO2 vs CO2e labels, factor snapshots, formulas, blocked calculations
+   explained (never zero-filled).
+2. **Industrial Intelligence** — electricity intensity (kWh per unit of
+   production) from period-matched records, own-baseline medians, textile
+   data-readiness, same-process published benchmarks, and a clearly labelled
+   steel-domain IsolationForest for statistical deviations (hypotheses, not
+   fault diagnoses).
+3. **Investment Optimizer** — constraint-aware selection (budget, eligibility,
+   dependencies, mutual exclusion, overlap groups) over engineering estimates
+   whose every input carries field-level provenance; pre-fill comes from
+   confirmed business records, never invented defaults.
+4. **Impact Tracking** — baseline-vs-actual redirects recomputed from stored
+   records with identical methodology; signed reductions (increases stay
+   increases), intensity tracked separately from absolute change.
+5. **Carbon Passport & Green Finance** — an evidence-backed passport record
+   (profile, scope-wise emissions, coverage, provenance, limitations) with a
+   professional PDF, plus a documentation-readiness checklist that is
+   explicitly *not* a credit score or approval probability.
 
-From this folder:
+Document intelligence (embedded PDF text → CPU OCR → rules, optional local
+TinyLlama or Gemini) always requires human review before anything is
+confirmed; missing values stay missing.
+
+| | | |
+|---|---|---|
+| ![Dashboard (mobile)](docs/assets/dashboard-mobile.png) | ![Recommendations](docs/assets/recommendations.png) | ![Carbon Passport](docs/assets/carbon-passport.png) |
+
+*All screenshots are genuine captures from the automated browser suite
+(`run-tests.cmd`); demo data is explicitly labelled in-app.*
+
+## Technology stack
+
+- **Frontend**: React 19 + Vite, Recharts, hand-rolled CSS design system
+  (`frontend/src/style.css`, documented in `docs/CARBONLENS_DESIGN_SYSTEM.md`).
+- **Backend**: FastAPI + SQLAlchemy 2 + Pydantic v2, SQLite (additive
+  migrations in `backend/migrations.py`), ReportLab PDFs, PyMuPDF/pypdf.
+- **ML (saved artifacts, not retrained at runtime)**: HistGradientBoosting +
+  IsolationForest trained on the UCI Steel Industry dataset (2018, 15-minute
+  intervals) — a steel-domain demonstration, never presented as a textile model.
+- **Document AI**: local rules/OCR by default; optional Ollama (localhost) or
+  Gemini (API key) providers.
+
+## Quick start (local)
 
 ```bat
+:: Backend (Python 3.12)
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+copy backend\.env.example backend\.env
+:: For the automated test suite (adds pytest and OCR test helpers):
+:: .venv\Scripts\python.exe -m pip install -r backend\requirements-test.txt
+
+:: Frontend (Node.js 20+)
+cd frontend && npm install && cd ..
+
+:: Start both servers (Windows)
 start-local.cmd
-run-tests.cmd
-run-demo.cmd
 ```
 
-- Application: http://127.0.0.1:5173
-- API documentation: http://127.0.0.1:8000/docs
-- `run-tests.cmd` runs backend tests and real headless Chromium workflows.
-- `run-demo.cmd` opens visible Chromium, fills forms and runs the actual engines. It leaves the final dashboard open. Close the demo Chromium window to stop only the isolated demo services.
-- `run-tests.cmd --demo` runs a headless demonstration.
-- `run-tests.cmd --browser-only` reruns browser workflows without retraining or rerunning backend tests.
+Open http://127.0.0.1:5173 (API docs at http://127.0.0.1:8000/docs).
+Full details, OCR notes and troubleshooting: [docs/SETUP.md](docs/SETUP.md).
 
-The commands use `.venv/Scripts/python.exe`. This machine uses Python 3.12.14. Available dependencies were copied into the project venv when registry installs failed; the disabled offline path file is retained only as installation history. The active application no longer depends on other projects' Python package folders. Playwright and its core package are in frontend/node_modules; the runner uses the installed Chromium executable, or PLAYWRIGHT_CHROMIUM_EXECUTABLE, or Playwright's managed browser.
+### Guided Example
 
-## Local document intelligence
+On the Overview page choose **Explore a Guided Example** to create an isolated,
+clearly labelled example business and walk the full journey (bills →
+carbon → energy intelligence → recommendations → optimizer → implementation →
+passport → finance) with the real engines.
 
-Default pipeline: embedded PDF text first, image preprocessing, local CPU OCR for scans, deterministic industrial NLU rules, shared Pydantic validation, review/correction, SQLite persistence and accounting.
+## Authentication & production mode
 
-- PyMuPDF is the preferred PDF adapter. It could not be installed in this environment. The exercised digital-PDF fallback is pypdf; scanned PDFs render using PDFium.
-- Scanned images and PDFs have actually been exercised using OpenCV and Windows English OCR. PaddleOCR and Tesseract adapters are included but were not exercised here.
-- English is the only tested language. Hindi/Tamil request codes exist but need compatible installed language/model packs; no multilingual accuracy claim is made.
-- Rules support electricity bills, diesel receipts, petrol receipts, LPG invoices, raw-material invoices and production records. Electricity has full digital/scanned integration coverage; other document classifications have rule tests. Production confirmation stores production records without inventing electricity consumption.
-- Source text, page/word geometry where available, field-level evidence, provider and deterministic coverage indicators are retained in raw_extraction. Missing or ambiguous values stay null. Meter readings and monetary amounts are not used as electricity consumption.
-- No custom NLU model was trained: no adequate labelled real document corpus was supplied. Protocols for future classification/NER are in backend/engines/nlu_models.py. TEST/DEMO fixtures are never model training input.
-- Optional Ollama uses a preinstalled model specified by OLLAMA_MODEL and localhost only. Suggestions are retained separately; rule-supported fields remain authoritative. No models are downloaded. No local vision model was available or exercised.
-- Gemini remains an explicit optional provider using the original REST integration. Set GEMINI_API_KEY privately in backend/.env if wanted. Never add keys to source or frontend settings.
+Local development runs in anonymous single-user mode (the historical default).
+Production deployment **requires** authentication (enforced at startup):
 
-For production records, correct the quantity and unit in the document review panel before confirmation. Existing production for the same business/month is protected against accidental overwrite. For electricity, review the line items, confirm, and inspect the persisted formula and published factor source. Later quantity corrections are available on Carbon accounting; original extracted evidence is retained.
+```ini
+# backend/.env (production — never commit this file)
+APP_ENV=production
+CARBONLENS_REQUIRE_AUTH=true
+CARBONLENS_COOKIE_SECURE=true
+CORS_ORIGINS=https://your-frontend-origin
+```
 
-## Isolated automation and results
+Sessions are HttpOnly-cookie based (PBKDF2 password hashing, hashed session
+tokens); every business-scoped route checks ownership and returns uniform 404s
+for other users' records. See `docs/PHASE_5_SECURITY_REPORT.md` and
+`docs/PHASE_5_DEPLOYMENT_DECISION.md`. A prepared single-origin
+`Dockerfile` + `docker-compose.yml` is included; local compose keeps a volume
+for SQLite/uploads, while production uses PostgreSQL + private object storage.
+The image is built and verified locally (Phase 5H); public deployment awaits
+operator approval/provisioning.
 
-Every run creates a unique directory under `test-artifacts/run-/` or `test-artifacts/demo-/`, with its own SQLite database, uploads, generated TEST/DEMO documents and Vite cache. No user records are created/deleted by the suite. Separate free loopback ports avoid changing the normal application. External extraction is disabled and browser requests to non-local hosts are blocked.
+## Testing
 
-`test-artifacts/latest.json` points to the latest report. Each run saves:
+```bat
+run-tests.cmd
+```
 
-- report.md and report.json: expected/actual outcomes, PASS/FAIL/BLOCKED, timings, screenshot and trace paths.
-- backend-results.json and browser-results.json.
-- screenshots/: actual browser captures of each stage and each budget/objective combination.
-- browser-trace.zip and browser-errors.json: inspect with `frontend/node_modules/playwright/cli.js show-trace PATH` using Node.
-- passport.pdf, passport.json and pdf-inspection.json: actual browser download and independently checked contents.
-- backend.log and frontend.log.
+Runs the backend pytest suite plus 20 real Chromium workflows against an
+isolated instance (own SQLite/uploads/ports) and a restart-persistence check.
+Latest verified baseline (2026-12-12): **115 backend tests** and
+**136 full verification checks, 0 failures**.
+Reports and screenshots land in `test-artifacts/run-/`.
 
-Functional counts and dependency checks are separate. The latest complete regression at implementation time passed 22 backend tests and 14 browser workflows (36 total), with zero functional failures. PyMuPDF and PaddleOCR installation checks are BLOCKED, with exercised fallbacks documented above. Hash checks confirm the original UCI dataset and saved model artifacts remain unchanged.
+## Architecture & documentation
 
-The six optimizer combinations are independently checked by exhaustive enumeration. Displayed carbon and textile intensity are checked against independent arithmetic/reference inputs. Browser tests capture actual responses caused by UI actions; API-only requests are not substituted for form submission.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — system and engine design, data flow.
+- [docs/SETUP.md](docs/SETUP.md) — installation, OCR/models, production notes.
+- [docs/LIVE_DEMO_GUIDE.md](docs/LIVE_DEMO_GUIDE.md) — reproducible demo script.
+- Phase reports: `docs/PHASE_1_ENHANCEMENT_REPORT.md` …
+  `docs/PHASE_5_FINAL_REPORT.md` (audits and verification evidence per phase).
 
-## One-time setup on another machine
+## Known limitations (honest list)
 
-See docs/SETUP.md. A working default can use Windows English OCR or a separately installed Tesseract engine. No GPU, external LLM credential or large model is required. The waste marketplace remains postponed.
+- No textile forecasting model exists — monthly business forecasts return
+  `insufficient_data` until a real paired series clears the readiness gate.
+- Material/freight Scope 3 factors are unavailable in the reference pack and
+  stay blocked; litre-based fuels need verified density (mass entry works).
+- Steel forecast/anomaly artifacts are a 2018 single-plant demonstration.
+- SQLite assumes a single backend worker; PostgreSQL is the documented
+  scale-out path if concurrency demands it.
+- Green-finance rules are internal readiness guidance, not lender criteria.
 
-# carbonlens
+## Repository notes
+
+- `backend/carbonlens.db`, `backend/uploads/`, `.env` files and test artifacts
+  are git-ignored and must never be committed. Trained model artifacts
+  (`models/*.joblib`, ≈5 MB total) are tracked in git (no LFS needed at this size).
+- Original datasets and model artifacts are never modified by the test suite.

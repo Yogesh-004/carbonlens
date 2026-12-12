@@ -6,16 +6,17 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..engines.validation_engine import validate_period
-from ..models.database_models import Business, Production
+from ..models.database_models import Business, Production, User
 from ..models.schemas import ProductionCreate, ProductionRead
+from ..security import assert_business_access, get_current_user
 
 router = APIRouter(prefix="/api/production", tags=["production"])
 
 
 @router.post("", response_model=ProductionRead, status_code=201)
-def upsert_production(payload: ProductionCreate, db: Session = Depends(get_db)):
-    if db.get(Business, payload.business_id) is None:
-        raise HTTPException(status_code=404, detail=f"Business {payload.business_id} not found.")
+def upsert_production(payload: ProductionCreate, db: Session = Depends(get_db),
+                      user: User | None = Depends(get_current_user)):
+    assert_business_access(db, user, payload.business_id)
     ok, message = validate_period(payload.period)
     if not ok:
         raise HTTPException(status_code=422, detail={"code": "period_invalid", "message": message})
@@ -39,9 +40,9 @@ def upsert_production(payload: ProductionCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/{business_id}", response_model=list[ProductionRead])
-def list_production(business_id: int, db: Session = Depends(get_db)):
-    if db.get(Business, business_id) is None:
-        raise HTTPException(status_code=404, detail=f"Business {business_id} not found.")
+def list_production(business_id: int, db: Session = Depends(get_db),
+                    user: User | None = Depends(get_current_user)):
+    assert_business_access(db, user, business_id)
     return db.scalars(
         select(Production).where(Production.business_id == business_id).order_by(Production.period)
     ).all()

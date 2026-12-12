@@ -52,3 +52,63 @@ DOCUMENT_PROVIDER = os.getenv("DOCUMENT_PROVIDER", "local")
 DOCUMENT_ALLOW_EXTERNAL = os.getenv("DOCUMENT_ALLOW_EXTERNAL", "true").lower() == "true"
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
+
+# --- Phase 5: authentication / production mode ---------------------------
+# Local development and the automated test suite run with auth DISABLED
+# (anonymous local mode, exactly the pre-Phase-5 behaviour). Production
+# deployment MUST set APP_ENV=production (auth then defaults ON) or
+# CARBONLENS_REQUIRE_AUTH=true explicitly. Startup validation in
+# backend.main refuses to boot a misconfigured production instance.
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+IS_PRODUCTION = APP_ENV == "production"
+REQUIRE_AUTH = os.getenv(
+    "CARBONLENS_REQUIRE_AUTH", "true" if IS_PRODUCTION else "false"
+).strip().lower() in {"1", "true", "yes", "on"}
+SESSION_TTL_DAYS = int(os.getenv("CARBONLENS_SESSION_TTL_DAYS", "7"))
+SESSION_COOKIE_NAME = os.getenv("CARBONLENS_SESSION_COOKIE", "cl_session")
+COOKIE_SECURE = os.getenv(
+    "CARBONLENS_COOKIE_SECURE", "true" if IS_PRODUCTION else "false"
+).strip().lower() in {"1", "true", "yes", "on"}
+COOKIE_SAMESITE = os.getenv("CARBONLENS_COOKIE_SAMESITE", "lax").strip().lower()
+# One-time code an operator distributes to claim a pre-auth (legacy/demo)
+# business for a specific new account. Empty = claiming disabled (default).
+CLAIM_CODE = os.getenv("CARBONLENS_CLAIM_CODE", "").strip()
+AUTH_RATE_LIMIT_ATTEMPTS = int(os.getenv("CARBONLENS_AUTH_RATE_ATTEMPTS", "10"))
+AUTH_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("CARBONLENS_AUTH_RATE_WINDOW", "300"))
+# Directory the production server can serve the built frontend from
+# (same-origin deployment keeps session cookies first-party).
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", str(ROOT_DIR / "frontend" / "dist")))
+
+# --- Object storage (Phase 5G): local filesystem (default) or Supabase S3 ----
+STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_S3_ACCESS_KEY = os.getenv("SUPABASE_S3_ACCESS_KEY", "").strip()
+SUPABASE_S3_SECRET_KEY = os.getenv("SUPABASE_S3_SECRET_KEY", "").strip()
+SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "documents").strip() or "documents"
+SUPABASE_S3_REGION = os.getenv("SUPABASE_S3_REGION", "us-east-1").strip() or "us-east-1"
+SUPABASE_SIGNED_URL_TTL_SECONDS = int(os.getenv("SUPABASE_SIGNED_URL_TTL_SECONDS", "300"))
+
+
+def validate_production_config() -> list[str]:
+    """Fail fast on unsafe production configuration. Returns warnings."""
+    problems: list[str] = []
+    if IS_PRODUCTION:
+        if not REQUIRE_AUTH:
+            problems.append("CARBONLENS_REQUIRE_AUTH must be true in production.")
+        if not COOKIE_SECURE:
+            problems.append("CARBONLENS_COOKIE_SECURE must be true in production (HTTPS).")
+        if "*" in CORS_ORIGINS:
+            problems.append("CORS_ORIGINS must not contain '*' in production.")
+        if SESSION_TTL_DAYS <= 0 or SESSION_TTL_DAYS > 30:
+            problems.append("CARBONLENS_SESSION_TTL_DAYS should be between 1 and 30.")
+        if STORAGE_BACKEND == "supabase":
+            missing = [name for name, value in (
+                ("SUPABASE_URL", SUPABASE_URL),
+                ("SUPABASE_S3_ACCESS_KEY", SUPABASE_S3_ACCESS_KEY),
+                ("SUPABASE_S3_SECRET_KEY", SUPABASE_S3_SECRET_KEY),
+            ) if not value]
+            if missing:
+                problems.append("Supabase storage selected but missing env: " + ", ".join(missing) + ".")
+    if problems:
+        raise RuntimeError("Unsafe production configuration: " + " ".join(problems))
+    return problems

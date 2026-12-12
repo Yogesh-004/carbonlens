@@ -40,7 +40,7 @@ def test_connected_example_and_staleness(client):
     assert energy['latest']['intensity']==4.5
     assert energy['forecast']['available'] is False
     assert client.post(f'/api/businesses/{bid}/analyze').json()
-    request={'business_id':bid,'industry':'textile','process':'knitting','equipment_type':'lighting','operating_hours':2000,'electricity_tariff_inr_per_kwh':8,'existing_specs':{'quantity':10,'old_w':60,'new_w':9,'investment_cost_inr':10000}}
+    request={'business_id':bid,'industry':'textile','process':'knitting','equipment_type':'lighting','annual_operating_hours':2000,'electricity_tariff_inr_per_kwh':8,'existing_specs':{'quantity':10,'old_w':60,'new_w':9,'investment_cost_inr':10000}}
     response=client.post('/api/recommendations',json=request).json()
     ready=next(r for r in response['results'] if r.get('recommendation_id'))
     rid=ready['recommendation_id']

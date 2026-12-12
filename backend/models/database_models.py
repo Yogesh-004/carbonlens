@@ -27,9 +27,32 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class User(Base):
+    """Registered account owner (Phase 5). Passwords are only ever stored as
+    PBKDF2-HMAC-SHA256 hashes; session tokens are stored hashed (see
+    backend/security.py). Legacy businesses have owner_user_id NULL until an
+    operator-issued claim code links them to an account."""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(300))
+    is_demo: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=_utcnow, nullable=True)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=_utcnow, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Business(Base):
     __tablename__ = "businesses"
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     sector: Mapped[str] = mapped_column(String(100))
     location: Mapped[str] = mapped_column(String(200))

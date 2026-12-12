@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..models.database_models import Activity, Business, Document
 from . import carbon_engine, data_registry as registry
-from .units import dimension_of, normalize_unit
+from .units import UnitConversionError, convert, dimension_of, normalize_unit
 
 PERIOD_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 MAX_MONTHLY_KWH = 5_000_000
@@ -18,6 +18,31 @@ MAX_MONTHLY_FUEL_KG = 1_000_000
 
 def _error(code: str, message: str) -> dict:
     return {"code": code, "message": message}
+
+
+_BASE_UNITS = {"mass": "kg", "energy": "kWh", "volume": "l", "distance": "km", "count": "unit"}
+
+
+def normalized_activity_quantity(quantity, unit):
+    """(dimension, quantity in the dimension's base unit, base unit) or None.
+
+    Used so duplicate and identity comparisons work across equivalent unit
+    spellings and units (1 tonne == 1000 kg == 1 mt; 1 MWh == 1000 kWh)
+    instead of comparing a normalized incoming unit with a raw stored unit.
+    """
+    try:
+        dimension = dimension_of(unit or "")
+        if dimension is None or quantity is None:
+            return None
+        base = _BASE_UNITS[dimension]
+        converted = convert(float(quantity), unit, base).value
+    except (TypeError, ValueError, UnitConversionError):
+        return None
+    return dimension, converted, base
+
+
+def _same_quantity(a: float, b: float) -> bool:
+    return abs(a - b) <= max(1e-6, abs(b) * 1e-9)
 
 
 def validate_activity(
@@ -82,25 +107,29 @@ def validate_activity(
         errors.append(_error("period_invalid", "Reporting period must use YYYY-MM format."))
 
     if not errors and business_id is not None:
+        # Compare in a common base unit: stored units may be raw variants
+        # (kwh, MWh, tonne, mt, g...) while the incoming unit is normalized.
+        incoming = normalized_activity_quantity(quantity, unit)
         duplicate_query = select(Activity).where(
             Activity.business_id == business_id,
             Activity.activity_type == resolved,
             Activity.period == period,
-            Activity.unit == unit,
         )
         if exclude_activity_id is not None:
             duplicate_query = duplicate_query.where(Activity.id != exclude_activity_id)
         for candidate in db.scalars(duplicate_query).all():
-            if candidate.quantity is not None and quantity is not None:
-                if abs(candidate.quantity - quantity) <= max(1e-6, abs(quantity) * 1e-9):
-                    errors.append(
-                        _error(
-                            "duplicate_activity",
-                            "An identical activity already exists for this business, "
-                            "period and quantity.",
-                        )
+            stored = normalized_activity_quantity(candidate.quantity, candidate.unit)
+            if incoming is None or stored is None or stored[0] != incoming[0]:
+                continue
+            if _same_quantity(stored[1], incoming[1]):
+                errors.append(
+                    _error(
+                        "duplicate_activity",
+                        "An identical activity already exists for this business, "
+                        "period and quantity (compared after unit conversion).",
                     )
-                    break
+                )
+                break
 
     preview = None
     if not errors:

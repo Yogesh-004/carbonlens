@@ -86,6 +86,9 @@ export default function Finance({ business, workflow, onError }) {
 
       {result && (
         <Panel title="Preliminary readiness" subtitle={result.completeness_explanation}>
+          <div className="finance-progress" role="progressbar" aria-valuenow={Math.round(result.completeness_percent)} aria-valuemin={0} aria-valuemax={100} aria-label="Documentation completeness">
+            <span style={{ '--scale': (result.completeness_percent / 100) || 0 }} />
+          </div>
           <div className="stat-grid">
             <Stat label="Documentation completeness" value={`${fmt(result.completeness_percent, 0)}%`} tone="accent" />
             <Stat label="Available items" value={result.available_documents.length} tone="good" />
@@ -109,6 +112,31 @@ export default function Finance({ business, workflow, onError }) {
               )}
             </div>
           </div>
+
+          {result.evidence_categories && (
+            <div>
+              <h3>Evidence by category</h3>
+              <p className="muted small">{result.rules_basis} Completeness is documentation only — not a loan approval probability and no eligibility is guaranteed.</p>
+              {result.evidence_categories.map((group) => (
+                <div key={group.category}>
+                  <h4>{group.category}</h4>
+                  <ul className="checklist">
+                    {group.items.map((item) => (
+                      <li key={item.key}>
+                        <Badge tone={item.status === 'available' ? 'good' : item.status === 'requiring_review' ? 'warn' : 'neutral'}>{item.status.replaceAll('_', ' ')}</Badge>{' '}
+                        <strong>{item.label}</strong> <span className="muted small">({item.source})</span>
+                        {item.status !== 'available' && <span className="muted small"> — {item.next_step}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {result.review_required_documents?.length > 0 && <p className="muted small">Review required: {result.review_required_documents.join('; ')}.</p>}
+              {result.next_steps?.length > 0 && (
+                <InfoNote tone="warn"><strong>Next steps</strong><ul>{result.next_steps.map((step) => <li key={step}>{step}</li>)}</ul></InfoNote>
+              )}
+            </div>
+          )}
 
           <h3>Potentially relevant schemes</h3>
           <div className="card-grid">

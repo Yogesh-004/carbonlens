@@ -18,6 +18,8 @@ data/sample_bills/*
 logs/
 frontend/.npm-cache/
 test-artifacts/
+backups/
+*.restore-tmp
 
 /run-demo.cmd
 /run-tests.cmd

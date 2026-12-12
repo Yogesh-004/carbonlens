@@ -63,7 +63,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState('');
   const [active, setActive] = useState(null);
-  const [meta, setMeta] = useState({ document_type: '', document_number: '', supplier_name: '', invoice_date: '', period: '' });
+  const [meta, setMeta] = useState({ document_type: '', document_number: '', supplier_name: '', invoice_date: '', period: '', energy_tariff: '' });
   const [lines, setLines] = useState([]);
   const [extraction, setExtraction] = useState(null);
   const [message, setMessage] = useState('');
@@ -71,6 +71,16 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
   const [manualResult, setManualResult] = useState(null);
   const [provider, setProvider] = useState('tinyllama');
   const [production, setProduction] = useState({quantity:'',unit:'kg'});
+  const [dragActive, setDragActive] = useState(false);
+
+  function pickFile(candidate) {
+    if (!candidate) return;
+    const ext = candidate.name.split('.').pop()?.toLowerCase();
+    if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) { onError('Only PDF, JPG or PNG documents are supported.'); return; }
+    if (candidate.size > 10 * 1024 * 1024) { onError('File exceeds the 10 MB limit.'); return; }
+    setFile(candidate);
+    setMessage(`Selected ${candidate.name}. Upload it, then run extraction and review every field before confirming.`);
+  }
 
   async function loadExample(period) {
     try { const response=await fetch(`${BASE}/api/examples/${business.id}/document/${period}`); if(!response.ok) throw new Error('Example document unavailable');
@@ -104,6 +114,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
       supplier_name: doc.supplier_name || '',
       invoice_date: doc.invoice_date || '',
       period: periodFromDoc(doc),
+      energy_tariff: doc.confirmed_values?.energy_tariff ?? doc.raw_extraction?.energy_tariff ?? '',
     });
     setLines(doc.confirmed_values?.line_items || doc.raw_extraction?.line_items || []);
     setMessage('');
@@ -143,6 +154,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
         supplier_name: result.extraction.supplier_name || '',
         invoice_date: result.extraction.invoice_date || '',
         period: (result.extraction.billing_period_end || result.extraction.invoice_date || '').slice(0, 7) || periodFromDoc(active),
+        energy_tariff: result.extraction.energy_tariff ?? '',
       });
       setLines(
         (result.extraction.line_items || []).map((item) => ({
@@ -191,6 +203,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
         invoice_date: meta.invoice_date || null,
         period: meta.period,
         total_amount_inr: extraction?.total_amount_inr ?? null,
+        energy_tariff: meta.energy_tariff === '' ? null : Number(meta.energy_tariff),
         line_items: lines.map((line) => ({
           description: line.description || null,
           activity_type: line.activity_type,
@@ -257,12 +270,21 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
         title="Upload an MSME document"
         subtitle="PDF, JPG or PNG up to 10 MB. Local text extraction and OCR are the default; no API key is required."
       >
+        <div
+          className={`dropzone${dragActive ? ' drag-active' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={(e) => { e.preventDefault(); setDragActive(false); pickFile(e.dataTransfer.files?.[0] || null); }}
+        >
+          Drag &amp; drop a bill here, or choose a file. PDF, JPG or PNG up to 10 MB. Extracted values always require your review before confirmation.
+          {file && <div><strong>{file.name}</strong> ({(file.size / 1024).toFixed(0)} KB)</div>}
+        </div>
         <form className="inline-form" onSubmit={upload}>
           <input
             type="file"
             aria-label="Document file"
             accept=".pdf,.jpg,.jpeg,.png"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
+            onChange={(e) => pickFile(e.target.files?.[0] || null)}
           />
           <button type="submit" disabled={!file || busy === 'upload'}>
             {busy === 'upload' ? 'Uploading…' : 'Upload document'}
@@ -363,6 +385,14 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
                     placeholder="YYYY-MM"
                     value={meta.period}
                     onChange={(value) => setMeta({ ...meta, period: value })}
+                  />
+                </Field>
+                <Field label="Energy tariff (INR/kWh)" hint="Optional. Enter to confirm the tariff with this document; blank leaves any extracted tariff unconfirmed.">
+                  <NumberInput
+                    min={0}
+                    step="any"
+                    value={meta.energy_tariff}
+                    onChange={(value) => setMeta({ ...meta, energy_tariff: value })}
                   />
                 </Field>
               </div>

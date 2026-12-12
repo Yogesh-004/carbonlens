@@ -103,6 +103,12 @@ class ConfirmRequest(BaseModel):
     billing_period_start: str | None = None
     billing_period_end: str | None = None
     total_amount_inr: float | None = None
+    energy_tariff: float | None = Field(
+        default=None,
+        ge=0,
+        description="Tariff (INR/kWh) explicitly reviewed and confirmed by the user; "
+        "stored in confirmed_values.energy_tariff. Omit to leave any extracted tariff unconfirmed.",
+    )
     period: str | None = Field(default=None, description="Reporting period YYYY-MM")
     line_items: list[LineItemIn] = Field(default_factory=list)
     corrections: dict[str, Any] | None = None
@@ -214,10 +220,44 @@ class RecommendationRequest(BaseModel):
     industry: str = "textile"
     process: str | None = None
     equipment_type: str | None = None
+    # Deprecated ambiguous field. Kept in the schema only so that legacy
+    # callers receive a clear rejection instead of a silent misinterpretation
+    # (e.g. 8 hours/day being read as 8 hours/year). Use the explicit fields.
     operating_hours: float | None = Field(default=None, ge=0, le=8760)
+    annual_operating_hours: float | None = Field(
+        default=None, ge=0, le=8760, description="Total operating hours per year (h/year)."
+    )
+    operating_hours_per_day: float | None = Field(
+        default=None, ge=0, le=24, description="Operating hours per operating day (h/day)."
+    )
+    operating_days_per_year: float | None = Field(
+        default=None, ge=0, le=365, description="Operating days per year (days/year)."
+    )
     electricity_tariff_inr_per_kwh: float | None = Field(default=None, ge=0)
     budget_inr: float | None = Field(default=None, ge=0)
     existing_specs: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _operating_hours_must_be_explicit(self):
+        if self.operating_hours is not None:
+            raise ValueError(
+                "operating_hours is ambiguous (per day or per year?) and is no longer accepted. "
+                "Use annual_operating_hours for hours/year, or operating_hours_per_day together "
+                "with operating_days_per_year."
+            )
+        if (
+            self.annual_operating_hours is not None
+            and self.operating_hours_per_day is not None
+            and self.operating_days_per_year is not None
+        ):
+            derived = self.operating_hours_per_day * self.operating_days_per_year
+            if abs(derived - self.annual_operating_hours) > 1e-6:
+                raise ValueError(
+                    "Conflicting operating-hours inputs: annual_operating_hours does not equal "
+                    "operating_hours_per_day x operating_days_per_year. Provide one consistent "
+                    "set of inputs rather than ambiguous combinations."
+                )
+        return self
 
 
 class OptimizerProject(BaseModel):
@@ -291,9 +331,24 @@ class FinanceCheckRequest(BaseModel):
     expected_energy_savings_percent: float | None = Field(default=None, ge=0, le=100)
     requested_amount_inr: float | None = Field(default=None, ge=0)
 
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ClaimBusinessRequest(BaseModel):
+    business_id: int
+    claim_code: str = Field(min_length=1, max_length=200)
+
+
 class ImplementationRequest(BaseModel):
     plan_id: int
-    status: Literal['planned','financing_preparation','approved_by_business','implemented','awaiting_performance_evidence','evidence_available'] = 'planned'
+    status: Literal['planned','financing_preparation','approved_by_business','implementation_in_progress','implemented','awaiting_performance_evidence','evidence_available'] = 'planned'
     implementation_date: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}$')
     actual_cost_inr: float | None = Field(default=None, ge=0)
     intervention_confirmed: bool = False

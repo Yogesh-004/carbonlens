@@ -107,11 +107,31 @@ def _estimate(action_id: str, specs: dict, hours: float | None, tariff: float | 
     }, []
 
 
-def recommend(payload) -> dict:
+def _payload_annual_hours(payload, specs: dict) -> float | None:
+    """Explicit annual hours: direct annual, else per-day x days, else spec.
+
+    The deprecated ambiguous ``operating_hours`` field is intentionally not
+    read here; the API schema rejects it so 8 h/day can never be silently
+    treated as 8 h/year.
+    """
+    annual = getattr(payload, "annual_operating_hours", None)
+    if annual is not None:
+        return float(annual)
+    per_day = getattr(payload, "operating_hours_per_day", None)
+    days = getattr(payload, "operating_days_per_year", None)
+    if per_day is not None and days is not None:
+        return float(per_day) * float(days)
+    return _num(specs, "annual_hours")
+
+
+def recommend(payload, input_provenance: dict | None = None) -> dict:
     specs = payload.existing_specs or {}
     equipment = (payload.equipment_type or "").strip().lower().replace(" ", "_")
     capex = _num(specs, "investment_cost_inr")
-    tariff = payload.electricity_tariff_inr_per_kwh or _num(specs, "tariff_inr_per_kwh")
+    tariff = payload.electricity_tariff_inr_per_kwh
+    if tariff is None:
+        tariff = _num(specs, "tariff_inr_per_kwh")
+    annual_hours = _payload_annual_hours(payload, specs)
 
     results = []
     for action in registry.load_actions():
@@ -132,12 +152,14 @@ def recommend(payload) -> dict:
             )
             continue
 
-        estimate, missing = _estimate(action_id, specs, payload.operating_hours, tariff, capex)
+        estimate, missing = _estimate(action_id, specs, annual_hours, tariff, capex)
         if not equipment:
             estimate, missing = None, ['equipment_type']
         if estimate:
             estimate['evidence_quality'] = 'engineering_estimate_from_user_inputs'
-            estimate['industry_process_status'] = 'Technical review required; published action is not proof of applicability to this process.' 
+            estimate['industry_process_status'] = 'Technical review required; published action is not proof of applicability to this process.'
+            if input_provenance is not None:
+                estimate['input_provenance'] = input_provenance
         results.append(
             {
                 "action_id": action_id,

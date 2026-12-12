@@ -17,6 +17,15 @@ from ..config import REAL_REFERENCE_DIR, REFERENCE_DIR, TEMPLATE_DIR
 MISSING = {"", "na", "n/a", "none", "null", "nan", "-"}
 
 
+def factor_is_available(factor_value, verification_status) -> bool:
+    """Single availability rule shared by registry, API and calculations.
+
+    A factor is usable only when it has a numeric value and is not marked
+    unavailable in the reference pack.
+    """
+    return factor_value is not None and (verification_status or "").strip().lower() != "unavailable"
+
+
 def _clean(value):
     if value is None:
         return None
@@ -67,10 +76,7 @@ class FactorRecord:
 
     @property
     def is_available(self) -> bool:
-        return (
-            self.factor_value is not None
-            and (self.verification_status or "").lower() != "unavailable"
-        )
+        return factor_is_available(self.factor_value, self.verification_status)
 
 
 def _as_factor(row: dict) -> FactorRecord:
@@ -93,8 +99,7 @@ def _as_factor(row: dict) -> FactorRecord:
         boundary=row.get("calculation_boundary"),
         verification_status=row.get("verification_status"),
         last_updated=row.get("last_updated"),
-        available=(row.get("verification_status") or "").lower() != "unavailable"
-        and _number(row.get("factor_value")) is not None,
+        available=factor_is_available(_number(row.get("factor_value")), row.get("verification_status")),
     )
 
 

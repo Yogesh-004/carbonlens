@@ -135,7 +135,7 @@ def test_case_optimizer_and_invalid_motor(client):
     assert result['selected']
     invalid = client.post('/api/optimizer', json={'budget_inr': 500000, 'projects': [projects[0], projects[0]]})
     assert invalid.status_code == 422
-    motor = client.post('/api/recommendations', json={'equipment_type': 'motor', 'operating_hours': 1000,
+    motor = client.post('/api/recommendations', json={'equipment_type': 'motor', 'annual_operating_hours': 1000,
         'existing_specs': {'shaft_kw': 5, 'old_efficiency': 0, 'new_efficiency': 0.9}})
     assert motor.status_code == 200
     assert next(r for r in motor.json()['results'] if r['action_id'] == 'MOTOR')['estimate'] is None

@@ -33,7 +33,9 @@ const EMPTY = {
   industry: 'textile',
   process: 'knitting',
   equipment_type: 'lighting',
-  operating_hours: '',
+  annual_operating_hours: '',
+  operating_hours_per_day: '',
+  operating_days_per_year: '',
   electricity_tariff_inr_per_kwh: '',
   budget_inr: '',
 };
@@ -45,19 +47,33 @@ export default function Recommendations({ business, workflow, onError, onNavigat
   const [busy, setBusy] = useState(false);
   const [observations,setObservations]=useState([]);
   const [savedMessage,setSavedMessage]=useState('');
+  const [prefillNote,setPrefillNote]=useState('');
   useEffect(()=>{if(business) api.analyze(business.id).then(setObservations).catch(e=>onError(e.message));},[business?.id]);
   async function selectOpportunity(row) {try {await api.selectRecommendation(business.id,row.recommendation_id||row.id);setSavedMessage('Opportunity added to your investment plan.');}catch(e){onError(e.message);}}
-  function fillExample(){setForm({...form,equipment_type:'lighting',operating_hours:2000,electricity_tariff_inr_per_kwh:8});setSpecs({quantity:10,old_w:60,new_w:9,investment_cost_inr:10000});}
+  function fillExample(){setForm({...form,equipment_type:'lighting',annual_operating_hours:2000,electricity_tariff_inr_per_kwh:8});setSpecs({quantity:10,old_w:60,new_w:9,investment_cost_inr:10000});}
 
 
   useEffect(() => {
     setForm({...EMPTY, industry: business?.sector || '', process: business?.manufacturing_process || ''});
-    setSpecs({}); setResult(null);
+    setSpecs({}); setResult(null); setPrefillNote('');
     if(business) Promise.all([api.evidence(business.id),api.equipment(business.id)]).then(([context,equipment])=>{
       const tariff=context.tariff_candidates?.at(-1);
-      if(tariff) setForm(current=>({...current,electricity_tariff_inr_per_kwh:tariff.value}));
+      if(tariff) {
+        // Pre-fill only an empty field; never overwrite a user-entered value.
+        setForm(current=>current.electricity_tariff_inr_per_kwh===''?{...current,electricity_tariff_inr_per_kwh:tariff.value}:current);
+        setPrefillNote(tariff.category==='user_provided'
+          ? `Tariff pre-filled from confirmed document #${tariff.document_id} (${tariff.verification_status}). Review before submitting.`
+          : `Tariff candidate from extracted document #${tariff.document_id} — extracted, unconfirmed. Review it; it is not treated as verified until you submit it.`);
+      }
       const lighting=equipment.find(e=>e.equipment_type.toLowerCase()==='lighting');
-      if(lighting) setSpecs(current=>({...current,quantity:lighting.quantity ?? '',old_w:lighting.rated_power_kw!=null?lighting.rated_power_kw*1000:''}));
+      if(lighting) {
+        setSpecs(current=>({
+          ...current,
+          ...(current.quantity==null||current.quantity==='' ? {quantity:lighting.quantity ?? ''} : {}),
+          ...(current.old_w==null||current.old_w==='' ? {old_w:lighting.rated_power_kw!=null?lighting.rated_power_kw*1000:''} : {}),
+        }));
+        if(lighting.operating_hours_per_day!=null) setForm(current=>current.operating_hours_per_day===''?{...current,operating_hours_per_day:lighting.operating_hours_per_day}:current);
+      }
     }).catch(e=>onError(e.message));
   }, [business?.id]);
 
@@ -65,7 +81,17 @@ export default function Recommendations({ business, workflow, onError, onNavigat
     try {
       const context = await api.evidence(business.id);
       const tariff = context.tariff_candidates?.at(-1);
-      setForm(current => ({...current, electricity_tariff_inr_per_kwh: tariff?.value ?? current.electricity_tariff_inr_per_kwh}));
+      if (!tariff) { setPrefillNote('No tariff candidate found in confirmed documents.'); return; }
+      setForm(current => {
+        if (current.electricity_tariff_inr_per_kwh !== '' && Number(current.electricity_tariff_inr_per_kwh) !== Number(tariff.value)) {
+          setPrefillNote(`Kept your entered tariff; document candidate (${tariff.value} INR/kWh, ${tariff.verification_status}) was not applied over it.`);
+          return current;
+        }
+        return {...current, electricity_tariff_inr_per_kwh: tariff.value};
+      });
+      setPrefillNote(tariff.category==='user_provided'
+        ? `Tariff from confirmed document #${tariff.document_id} (${tariff.verification_status}). Review before submitting.`
+        : `Extracted tariff candidate from document #${tariff.document_id} — unconfirmed, review before relying on it.`);
     } catch (err) { onError(err.message); }
   }
 
@@ -78,7 +104,9 @@ export default function Recommendations({ business, workflow, onError, onNavigat
         industry: form.industry,
         process: form.process,
         equipment_type: form.equipment_type,
-        operating_hours: form.operating_hours === '' ? null : Number(form.operating_hours),
+        annual_operating_hours: form.annual_operating_hours === '' ? null : Number(form.annual_operating_hours),
+        operating_hours_per_day: form.operating_hours_per_day === '' ? null : Number(form.operating_hours_per_day),
+        operating_days_per_year: form.operating_days_per_year === '' ? null : Number(form.operating_days_per_year),
         electricity_tariff_inr_per_kwh:
           form.electricity_tariff_inr_per_kwh === '' ? null : Number(form.electricity_tariff_inr_per_kwh),
         budget_inr: form.budget_inr === '' ? null : Number(form.budget_inr),
@@ -106,7 +134,7 @@ export default function Recommendations({ business, workflow, onError, onNavigat
         title="Applicability inputs"
         subtitle="Savings are only computed when the engineering inputs required by the published template are present."
       >
-        {business && <><button type="button" className="secondary" onClick={loadContext}>Review tariff from business documents</button><p className="muted">Extracted tariffs require review. Monthly consumption alone cannot diagnose equipment performance.</p></>}
+        {business && <><button type="button" className="secondary" onClick={loadContext}>Review tariff from business documents</button><p className="muted">Extracted tariffs require review. Monthly consumption alone cannot diagnose equipment performance.</p>{prefillNote&&<p className="muted small">{prefillNote}</p>}</>}
         <form className="form-grid" onSubmit={submit}>
           <Field label="Industry">
             <TextInput value={form.industry} onChange={(value) => setForm({ ...form, industry: value })} />
@@ -121,12 +149,28 @@ export default function Recommendations({ business, workflow, onError, onNavigat
               options={EQUIPMENT}
             />
           </Field>
-          <Field label="Operating hours / year">
+          <Field label="Operating hours / year" hint="Total hours per year. Leave blank to derive from hours/day x days/year.">
             <NumberInput
               min={0}
               max={8760}
-              value={form.operating_hours}
-              onChange={(value) => setForm({ ...form, operating_hours: value })}
+              value={form.annual_operating_hours}
+              onChange={(value) => setForm({ ...form, annual_operating_hours: value })}
+            />
+          </Field>
+          <Field label="Operating hours / day">
+            <NumberInput
+              min={0}
+              max={24}
+              value={form.operating_hours_per_day}
+              onChange={(value) => setForm({ ...form, operating_hours_per_day: value })}
+            />
+          </Field>
+          <Field label="Operating days / year">
+            <NumberInput
+              min={0}
+              max={365}
+              value={form.operating_days_per_year}
+              onChange={(value) => setForm({ ...form, operating_days_per_year: value })}
             />
           </Field>
           <Field label="Marginal tariff (INR/kWh)">
@@ -220,6 +264,22 @@ export default function Recommendations({ business, workflow, onError, onNavigat
             ))}
           </div>
           <InfoNote tone="warn">{result.disclaimer}</InfoNote>
+          {result.input_provenance && (
+            <div>
+              <h3>Input provenance</h3>
+              <p className="muted small">Where each pre-filled or supplied value came from. Estimates are never labelled measured, and extracted values are never shown as verified.</p>
+              <ul className="kv tight">
+                {Object.entries(result.input_provenance).map(([key, entry]) => (
+                  <li key={key}>
+                    <span>{key.replaceAll('_', ' ')}</span>
+                    <strong>{entry.value == null ? (entry.candidate_value != null ? `${fmt(entry.candidate_value)} ${entry.unit} (candidate — review required, not applied)` : 'Unavailable') : `${fmt(entry.value)} ${entry.unit}`}</strong>
+                    <span className="muted small">{entry.category} · {entry.verification_status}{entry.formula ? ` · ${entry.formula}` : ''} · {entry.source}</span>
+                  </li>
+                ))}
+              </ul>
+              {result.prefilled_fields?.length > 0 && <p className="muted small">Server pre-filled (you left these blank): {result.prefilled_fields.join(', ')}. Your entered values were kept.</p>}
+            </div>
+          )}
         </Panel>
       )}
     </>

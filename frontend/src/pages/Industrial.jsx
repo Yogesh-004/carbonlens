@@ -40,6 +40,8 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
   const [benchForm, setBenchForm] = useState({ process: 'knitting', electricity_kwh: '', production_kg: '' });
   const [benchmark, setBenchmark] = useState(null);
   const [baseline, setBaseline] = useState(null);
+  const [readiness, setReadiness] = useState(null);
+  const [intensity, setIntensity] = useState(null);
   const [busy, setBusy] = useState('');
 
   useEffect(() => {
@@ -67,6 +69,16 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setReadiness(null); setIntensity(null);
+    if (!business) return;
+    Promise.all([api.dataReadiness(business.id), api.energyIntensity(business.id, 'monthly')])
+      .then(([r, i]) => { if (!cancelled) { setReadiness(r); setIntensity(i); } })
+      .catch((err) => { if (!cancelled) onError(err.message); });
+    return () => { cancelled = true; };
+  }, [business?.id]);
 
   async function runBenchmark(event) {
     event.preventDefault();
@@ -158,16 +170,18 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
                     predicted: Number(point.predicted.toFixed(3)),
                   }))}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e3ece7" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cfcfc6" />
                   <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={40} />
                   <YAxis tick={{ fontSize: 11 }} unit=" kWh" />
                   <Tooltip />
                   <Legend />
-                  <Line type="monotone" dataKey="actual" stroke="#1c6b52" dot={false} strokeWidth={1.6} />
-                  <Line type="monotone" dataKey="predicted" stroke="#d08b2c" dot={false} strokeWidth={1.4} />
+                  <Line type="monotone" dataKey="actual" stroke="#177a5b" dot={false} strokeWidth={1.6} />
+                  <Line type="monotone" dataKey="predicted" stroke="#b97a1e" dot={false} strokeWidth={1.4} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
+            <p className="muted small">{forecast?.forecast_type_explanation}</p>
+            <p className="muted small">Training industry: steel · Prediction horizon: {forecast?.prediction_horizon || forecast?.horizon} · Feature consistency: {forecast?.feature_consistency?.status || 'unknown'} ({forecast?.feature_consistency?.feature_count || '—'} features, saved order).</p>
           </Panel>
 
           <div className="grid-2">
@@ -185,6 +199,7 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
               <p className="muted small">
                 Selection rule: {metrics?.selection_rule}. Naive persistence is the baseline.
               </p>
+              <p className="muted small">{forecast?.metrics_interpretation?.mae} {forecast?.metrics_interpretation?.rmse}</p>
             </Panel>
 
             <Panel title="Model card">
@@ -213,16 +228,17 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
                     expected: Number(point.expected.toFixed(3)),
                   }))}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e3ece7" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cfcfc6" />
                   <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={40} />
                   <YAxis tick={{ fontSize: 11 }} unit=" kWh" />
                   <Tooltip />
                   <Legend />
-                  <Line type="monotone" dataKey="actual" stroke="#1c6b52" dot={false} />
-                  <Line type="monotone" dataKey="expected" stroke="#b4553f" dot={false} strokeDasharray="4 3" />
+                  <Line type="monotone" dataKey="actual" stroke="#177a5b" dot={false} />
+                  <Line type="monotone" dataKey="expected" stroke="#b97a1e" dot={false} strokeDasharray="4 3" />
                 </LineChart>
               </ResponsiveContainer>
             </div>
+            <p className="muted small">{anomalies?.score_interpretation} {anomalies?.accuracy_note}</p>
             <DataTable
               empty="No flagged anomalies."
               rowKey={(row) => row.timestamp}
@@ -232,13 +248,44 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
                 { key: 'actual', label: 'Actual kWh', render: (row) => fmt(row.actual, 3) },
                 { key: 'expected', label: 'Expected kWh', render: (row) => fmt(row.expected, 3) },
                 { key: 'deviation', label: 'Deviation', render: (row) => fmt(row.deviation, 3) },
+                { key: 'deviation_percent_vs_expected', label: 'Deviation %', render: (row) => row.deviation_percent_vs_expected != null ? `${fmt(row.deviation_percent_vs_expected, 1)}%` : '—' },
                 { key: 'score', label: 'Score', render: (row) => fmt(row.score, 4) },
-                  { key: 'reason', label: 'Investigation', render: row => <details><summary>Why flagged?</summary><p>{row.reason}</p><p>{row.suggested_investigation}</p><small>{row.expected_basis}</small></details> },
+                { key: 'severity_band', label: 'Severity band', render: (row) => <Badge tone={row.severity_band?.startsWith('high') ? 'warn' : 'info'}>{(row.severity_band || '—').replaceAll('_', ' ')}</Badge> },
+                  { key: 'reason', label: 'Investigation', render: row => <details><summary>Why flagged?</summary><p><strong>What happened?</strong> {row.what_happened}</p><p><strong>How unusual was it?</strong> {row.how_unusual}</p><p><strong>Evidence:</strong> {row.evidence_summary ? `${row.evidence_summary.flagged_total} of ${row.evidence_summary.artifact_records} steel intervals flagged` : row.reason}</p>{row.hypotheses?.length>0&&<><p><strong>Hypotheses (unverified):</strong></p><ul>{row.hypotheses.map((h)=><li key={h}>{h}</li>)}</ul></>}{row.investigation_steps?.length>0&&<><p><strong>What to investigate:</strong></p><ol>{row.investigation_steps.map((s)=><li key={s}>{s}</li>)}</ol></>}<p>{row.suggested_investigation}</p><small>{row.expected_basis}</small></details> },
               ]}
             />
           </Panel>
         </>
       )}
+
+      <Panel
+        title="Business energy intensity & data readiness"
+        subtitle="Period-matched confirmed electricity and production for the selected business. Derived values are labelled; unavailable is never shown as zero."
+      >
+        {!business ? (
+          <Empty title="Select a business first" />
+        ) : !readiness ? (
+          <p className="muted">Loading data readiness…</p>
+        ) : (
+          <>
+            <div className="stat-grid">
+              <Stat label="Paired periods" value={`${readiness.coverage.paired_periods} / ${readiness.baseline_readiness.required_paired_periods}`} hint="Baseline gate (paired months)" />
+              <Stat label="Data coverage" value={readiness.coverage.paired_fraction_of_union != null ? `${fmt(readiness.coverage.paired_fraction_of_union * 100, 0)}% paired` : '—'} hint={`${readiness.coverage.energy_only_periods.length} energy-only · ${readiness.coverage.production_only_periods.length} production-only`} tone={readiness.coverage.paired_fraction_of_union ? undefined : 'warn'} />
+              <Stat label="Own baseline intensity" value={readiness.own_historical_baseline.available ? `${fmt(readiness.own_historical_baseline.median_intensity, 3)} ${readiness.own_historical_baseline.intensity_unit}` : 'Insufficient data'} hint={readiness.own_historical_baseline.available ? 'Median of own matched months' : 'Needs 3+ paired periods'} tone={readiness.own_historical_baseline.available ? undefined : 'warn'} />
+              <Stat label="Latest intensity" value={(() => { const latest = [...(intensity?.periods || [])].reverse().find((row) => row.intensity_value != null); return latest ? `${fmt(latest.intensity_value, 3)} ${latest.intensity_unit}` : 'Unavailable'; })()} hint={(() => { const latest = [...(intensity?.periods || [])].reverse().find((row) => row.intensity_value != null); return latest ? `${latest.period} · derived` : 'No paired period yet'; })()} />
+            </div>
+            <p className="muted small">Period covered: {readiness.coverage.span_first_period || '—'} → {readiness.coverage.span_last_period || '—'}. Missing months in span: {readiness.coverage.missing_months_in_span.length ? readiness.coverage.missing_months_in_span.join(', ') : 'none'}.</p>
+            {readiness.coverage.energy_only_periods.length > 0 && <p className="muted small">Energy without production: {readiness.coverage.energy_only_periods.join(', ')}.</p>}
+            {readiness.coverage.production_only_periods.length > 0 && <p className="muted small">Production without confirmed energy: {readiness.coverage.production_only_periods.join(', ')}.</p>}
+            <p className="muted small">Baseline readiness: <strong>{readiness.baseline_readiness.status.replaceAll('_', ' ')}</strong>. {readiness.business_forecast.reason}</p>
+            {readiness.next_required_data.length > 0 ? (
+              <InfoNote tone="warn"><strong>Next required data:</strong><ul>{readiness.next_required_data.map((item) => <li key={item}>{item}</li>)}</ul></InfoNote>
+            ) : (
+              <InfoNote tone="good">No gaps detected in the observed coverage. A training/validation plan must still be approved before any model is trained.</InfoNote>
+            )}
+          </>
+        )}
+      </Panel>
 
       <Panel
         title="Textile energy benchmarking"
@@ -307,6 +354,12 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
               </p>
             )}
             {benchmark.comparison?.notes && <InfoNote tone="warn">{benchmark.comparison.notes}</InfoNote>}
+            {benchmark.comparison && (
+              <InfoNote tone="info">
+                External published reference — not a regulatory limit and not your own historical baseline. Basis: {benchmark.comparison.comparison_basis || 'same-process reference'} Reference source:{' '}
+                {benchmark.comparison.source_url ? <a href={benchmark.comparison.source_url} target="_blank" rel="noreferrer">{benchmark.comparison.source_url}</a> : 'see reference table'} ({benchmark.comparison.reference_period || 'period not recorded'}; {benchmark.comparison.geography || 'geography not recorded'}).
+              </InfoNote>
+            )}
             {!benchmark.available && <InfoNote tone="warn">{benchmark.message}</InfoNote>}
           </div>
         )}
@@ -322,6 +375,7 @@ export default function Industrial({ business, onError, workflow, onNavigate }) 
           </button>
           {!business && <span className="muted small">Select a business first.</span>}
         </div>
+        {readiness && <p className="muted small">Data readiness for the baseline gate: {readiness.baseline_readiness.paired_periods_available} of {readiness.baseline_readiness.required_paired_periods} paired periods ({readiness.baseline_readiness.status.replaceAll('_', ' ')}). Training uses real matched records only.</p>}
         {baseline && (
           <InfoNote tone={baseline.status === 'trained' ? 'good' : 'warn'}>
             {baseline.status === 'trained' ? (

@@ -99,6 +99,71 @@ export function Loading({ label = 'Loading…' }) {
   return <div className="loading">{label}</div>;
 }
 
+/* Phase 4B reusable interaction components (visual layer only; existing
+   Stat/Badge/Panel remain the contract used by older pages). */
+export function Button3D({ variant = 'primary', className = '', children, ...props }) {
+  return (
+    <button type={props.type || 'button'} {...props} className={`btn3d btn3d-${variant} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function AnimatedNumber({ value, digits = 2, suffix = '', prefix = '', duration = 400 }) {
+  const [display, setDisplay] = React.useState(0);
+  React.useEffect(() => {
+    const target = Number(value) || 0;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setDisplay(target); return; }
+    let frame;
+    const start = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = target * eased;
+      setDisplay(target >= 0 ? Math.max(0, next) : next);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration]);
+  return <span>{prefix}{fmt(display, digits)}{suffix}</span>;
+}
+
+export function StatusPill({ tone = 'neutral', children }) {
+  return <Badge tone={tone}>{children}</Badge>;
+}
+
+export function MetricCard(props) {
+  return <Stat {...props} />;
+}
+
+export function SectionHeader({ eyebrow, title, subtitle, actions }) {
+  return (
+    <div className="section-header">
+      {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+      <div className="panel-actions" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          {subtitle && <p className="panel-sub">{subtitle}</p>}
+        </div>
+        {actions}
+      </div>
+    </div>
+  );
+}
+
+export function ChartPanel({ title, subtitle, actions, children, className = '' }) {
+  return (
+    <Panel title={title} subtitle={subtitle} actions={actions} className={`chart-panel ${className}`}>
+      {children}
+    </Panel>
+  );
+}
+
+export function PageTransition({ children }) {
+  return <div className="page-enter">{children}</div>;
+}
+
 export function DataTable({ columns, rows, rowKey, empty = 'No records.' }) {
   if (!rows?.length) return <Empty title={empty} />;
   return (
