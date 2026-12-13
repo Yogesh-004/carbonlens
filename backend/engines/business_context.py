@@ -404,7 +404,21 @@ def workflow(db,bid):
       'optimizer':any((p.result_payload or {}).get('status')=='optimal' and (p.result_payload or {}).get('selected') for p in db.scalars(select(InvestmentPlan).where(InvestmentPlan.business_id==bid))),
       'implementation':bool(db.scalar(select(Implementation.id).where(Implementation.business_id==bid,Implementation.status.in_(['implemented','awaiting_performance_evidence','evidence_available'])))),
       'passport':count(Passport)>0,'finance':count(FinanceAssessment)>0}
-    return {'counts':{'current_recommendations':sum(not r['stale'] for r in recommendations(db,bid)), 'passports':count(Passport),'finance_assessments':count(FinanceAssessment)},'business_id':bid,'stages':[{'id':k,'complete':v} for k,v in statuses.items()],
-       'next_stage':next((k for k,v in statuses.items() if not v),'overview'),
+    missing={
+      'business':[label for label,ok in (('manufacturing process',bool(business.manufacturing_process)),('production unit',bool(business.production_unit))) if not ok],
+      'documents':[] if statuses['documents'] else ['a confirmed document (or a manual activity)'],
+      'carbon':[] if statuses['carbon'] else ['a confirmed activity with a verified factor'],
+      'industrial':([] if statuses['industrial'] else (([] if count(Production)>0 else ['matched production records'])+([] if calculated['rows'] else ['confirmed electricity records']))),
+      'recommendations':[] if statuses['recommendations'] else ['fresh recommendations from your latest confirmed records'],
+      'optimizer':[] if statuses['optimizer'] else ['an optimal saved investment plan'],
+      'implementation':[] if statuses['implementation'] else ['an investment plan marked as implemented'],
+      'passport':[] if statuses['passport'] else ['a generated carbon passport'],
+      'finance':[] if statuses['finance'] else ['a finance readiness check'],
+    }
+    next_stage=next((k for k,v in statuses.items() if not v),'overview')
+    evidence_linked_passports=sum(1 for p in db.scalars(select(Passport).where(Passport.business_id==bid)).all() if (p.payload or {}).get('implementation_id'))
+    return {'counts':{'current_recommendations':sum(not r['stale'] for r in recommendations(db,bid)), 'passports':count(Passport),'passport_evidence_linked':evidence_linked_passports,'finance_assessments':count(FinanceAssessment)},'business_id':bid,'stages':[{'id':k,'complete':v,'missing':missing[k]} for k,v in statuses.items()],
+       'next_stage':next_stage,
+       'next_action':({'stage':next_stage,'label':next_stage.replace('_',' '),'reason':(missing.get(next_stage)[0] if missing.get(next_stage) else 'All modules have saved evidence')} if next_stage!='overview' else {'stage':'overview','label':'overview','reason':'All modules have saved evidence'}),
        'mode':'example' if db.scalar(select(ExampleWorkspace.id).where(ExampleWorkspace.business_id==bid)) else 'business',
        'finance_available_before_implementation':True}

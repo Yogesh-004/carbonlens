@@ -31,14 +31,36 @@ export function Badge({ tone = 'neutral', children }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
 
-export function Field({ label, hint, children, className = '' }) {
+export function Field({ label, hint, error, children, className = '' }) {
+  const hintId = error ? `err-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : undefined;
   return (
     <label className={`field ${className}`}>
       <span>{label}</span>
-      {React.isValidElement(children) ? React.cloneElement(children, {'aria-label': children.props['aria-label'] || label}) : children}
+      {React.isValidElement(children)
+        ? React.cloneElement(children, {
+            'aria-label': children.props['aria-label'] || label,
+            ...(error ? { 'aria-invalid': true, 'aria-describedby': hintId } : {}),
+          })
+        : children}
       {hint && <small>{hint}</small>}
+      {error && <small className="field-error" id={hintId} role="alert">{error}</small>}
     </label>
   );
+}
+
+/* Session-scoped form drafts: survive module navigation, scoped per business.
+   Stored in sessionStorage (cleared when the tab closes); never sent to the API. */
+export function loadDraft(key, fallback) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch { return fallback; }
+}
+export function saveDraft(key, value) {
+  try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full/blocked: draft is best-effort */ }
+}
+export function clearDraft(key) {
+  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
 }
 
 export function TextInput({ value, onChange, ...props }) {

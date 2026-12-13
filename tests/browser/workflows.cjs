@@ -364,11 +364,44 @@ async function main() {
   });
 
   await test('K_responsive_layout','Mobile dashboard stays within viewport and business context remains visible',async()=>{
-    await nav('Overview'); await page.setViewportSize({width:390,height:844});
+    await nav('Overview'); await page.setViewportSize({width:768,height:1024});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth + 1),'Page overflows tablet viewport');
+    await page.screenshot({path:path.join(config.folder,'screenshots','tablet-dashboard.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
     await visible(page.getByRole('status').filter({hasText:'Demonstration business'}));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth + 1),'Page overflows mobile viewport');
     await page.screenshot({path:path.join(config.folder,'screenshots','mobile-dashboard.png'),fullPage:true});
     await page.setViewportSize({width:1440,height:1000});
+  });
+
+  await test('Q_url_routing','Deep link, refresh, Back and Forward preserve the active module',async()=>{
+    await nav('Carbon accounting');
+    assert.ok(page.url().includes('#/carbon'),'URL should contain #/carbon, got '+page.url());
+    await visible(page.getByRole('heading',{name:'Carbon accounting'}));
+    await page.reload();
+    await visible(page.getByRole('heading',{name:'Carbon accounting'}));
+    assert.ok(page.url().includes('#/carbon'),'Refresh should preserve #/carbon, got '+page.url());
+    await page.goBack();
+    await visible(page.getByRole('heading',{name:'Overview'}));
+    await page.goForward();
+    await visible(page.getByRole('heading',{name:'Carbon accounting'}));
+  });
+
+  await test('R_draft_persistence','Passport form draft survives module navigation within the session',async()=>{
+    await nav('Carbon proof passport');
+    await fill(page,'Intervention','Draft intervention 8B');
+    await nav('Overview');
+    await nav('Carbon proof passport');
+    assert.equal(await page.getByLabel('Intervention',{exact:true}).inputValue(),'Draft intervention 8B');
+  });
+
+  await test('S_inline_validation','Invalid passport period shows inline error and focuses the field',async()=>{
+    await fill(page,'Baseline electricity (kWh)','100');
+    await fill(page,'Current electricity (kWh)','90');
+    await fill(page,'Baseline period','2025-13');
+    await page.getByRole('button',{name:'Generate passport',exact:true}).click();
+    await visible(page.getByText('Use YYYY-MM (e.g. 2025-04).',{exact:true}));
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-invalid')),'true');
   });
 
   await test('Z_browser_health' ,'No JavaScript runtime errors or unexpected HTTP 5xx responses',async()=>{

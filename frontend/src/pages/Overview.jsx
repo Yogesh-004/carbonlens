@@ -118,8 +118,8 @@ export default function Overview({ business, health, workflow, onNavigate }) {
             </div>
           </div>
           <div style={{ marginTop: 18 }}>
-            <Button3D variant="secondary" onClick={() => onNavigate?.(workflow?.next_stage || 'documents')}>
-              {workflow?.next_stage ? `Next step: ${workflow.next_stage.replaceAll('_', ' ')}` : 'Start measuring'}
+            <Button3D variant="secondary" onClick={() => onNavigate?.(workflow?.next_action?.stage || workflow?.next_stage || 'documents')}>
+              {workflow?.next_action?.stage && workflow.next_action.stage !== 'overview' ? `Next: ${workflow.next_action.label}` : (workflow?.next_stage && workflow.next_stage !== 'overview' ? `Next step: ${workflow.next_stage.replaceAll('_', ' ')}` : 'Start measuring')}
             </Button3D>
           </div>
         </section>
@@ -218,7 +218,6 @@ export default function Overview({ business, health, workflow, onNavigate }) {
         </ul>
       </Panel>
 
-      {workflow && <div className="stat-grid"><Stat label="Current reporting period" value={summary?.by_month?.at(-1)?.period || 'No calculated period'}/><Stat label="Current recommendations" value={workflow.counts?.current_recommendations ?? 'Not available'}/><Stat label="Saved proof passports" value={workflow.counts?.passports ?? 'Not available'}/><Stat label="Finance assessments saved" value={workflow.counts?.finance_assessments ?? 'Not available'}/></div>}
       <div className="grid-2">
         <Panel
           title="Monthly emission trend"
@@ -288,7 +287,7 @@ export default function Overview({ business, health, workflow, onNavigate }) {
 
       <Panel
         title="Recent documents"
-        subtitle="Uploaded files stay local. Extraction is optional; manual entry is always available."
+        subtitle="Uploaded files stay in your private CarbonLens storage. Extraction is optional; manual entry is always available."
       >
         <DataTable
           empty="No documents uploaded."

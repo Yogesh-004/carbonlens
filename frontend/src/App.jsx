@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { Badge, Button3D, ErrorNote, Field, Loading, PageTransition, Panel, TextInput } from './components/ui.jsx';
 
@@ -69,7 +69,7 @@ const Finance = lazy(() => import('./pages/Finance.jsx'));
 const Implementation = lazy(() => import('./pages/Implementation.jsx'));
 
 const NAV = [
-  { group: 'Overview', items: [
+  { group: 'Workspace', items: [
     { id: 'overview', label: 'Overview', component: Overview },
     { id: 'business', label: 'Business profile', component: BusinessPage },
   ]},
@@ -79,24 +79,74 @@ const NAV = [
   ]},
   { group: 'Analyze', items: [
     { id: 'industrial', label: 'Industrial intelligence', component: Industrial },
+    { id: 'recommendations', label: 'Recommendations', component: Recommendations },
   ]},
   { group: 'Improve', items: [
-    { id: 'recommendations', label: 'Recommendations', component: Recommendations },
     { id: 'optimizer', label: 'Investment optimizer', component: Optimizer },
     { id: 'implementation', label: 'Implementation tracking', component: Implementation },
   ]},
-  { group: 'Prove', items: [
+  { group: 'Prove & Finance', items: [
     { id: 'passport', label: 'Carbon proof passport', component: PassportPage },
-  ]},
-  { group: 'Finance', items: [
     { id: 'finance', label: 'Green finance', component: Finance },
   ]},
 ];
 
 const ALL_ITEMS = NAV.flatMap((section) => section.items);
+const PAGE_IDS = new Set(ALL_ITEMS.map((item) => item.id));
+
+function pageFromHash() {
+  const id = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  return PAGE_IDS.has(id) ? id : 'overview';
+}
 
 export default function App() {
-  const [page, setPage] = useState('overview');
+  const [page, setPage] = useState(pageFromHash);
+  const mainRef = useRef(null);
+  const scrollByPageRef = useRef({});
+  const restoringRef = useRef(false);
+  const navigate = useCallback((id) => {
+    const target = PAGE_IDS.has(id) ? id : 'overview';
+    if (window.location.hash === `#/${target}`) {
+      window.scrollTo({ top: 0 });
+      mainRef.current?.focus({ preventScroll: true });
+    } else {
+      window.location.hash = `/${target}`;
+    }
+  }, []);
+
+  // URL is the source of truth for the active module (deep links, refresh,
+  // Back/Forward). Forward navigation resets scroll + focus; Back/Forward
+  // restores the previous scroll position for that page.
+  useEffect(() => {
+    if (!window.location.hash) window.history.replaceState(null, '', '#/overview');
+    const onPop = () => { restoringRef.current = true; };
+    const onHash = () => {
+      const next = pageFromHash();
+      setPage((current) => {
+        if (next === current) return current;
+        const restore = restoringRef.current;
+        restoringRef.current = false;
+        requestAnimationFrame(() => {
+          if (restore) {
+            window.scrollTo(0, scrollByPageRef.current[next] || 0);
+          } else {
+            window.scrollTo({ top: 0 });
+            mainRef.current?.focus({ preventScroll: true });
+          }
+        });
+        return next;
+      });
+    };
+    const onScroll = () => { scrollByPageRef.current[pageFromHash()] = window.scrollY; };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onHash);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
   const [businesses, setBusinesses] = useState([]);
   const [selectedId, setSelectedId] = useState(() => {
     const stored = window.localStorage.getItem('carbonlens.business');
@@ -127,7 +177,7 @@ export default function App() {
   },[selectedId]);
   async function beginExample(reset=false) {
     try { const data=reset ? await api.resetExample(selectedId) : await api.example();
-      await refreshBusinesses(); setSelectedId(data.business_id); setNotice('Guided Example ready. Inputs are labelled examples; results come from the actual engines.'); setPage('documents');
+      await refreshBusinesses(); setSelectedId(data.business_id); setNotice('Guided Example ready. Inputs are labelled examples; results come from the actual engines.'); navigate('documents');
     } catch(err) {setError(err.message);}
   }
 
@@ -185,19 +235,26 @@ export default function App() {
           {NAV.map((section) => (
             <div className="nav-group" key={section.group}>
               <span className="nav-label">{section.group}</span>
-              {section.items.map((item) => (
+              {section.items.map((item) => {
+                const stage = workflow?.stages?.find((s) => s.id === item.id);
+                const missingText = stage && !stage.complete ? (stage.missing?.join('; ') || '') : '';
+                return (
                 <button
                   type="button"
                   key={item.id}
                   className={`nav-item ${page === item.id ? 'active' : ''}`}
+                  aria-label={item.label}
                   aria-current={page === item.id ? "page" : undefined}
-                  title={collapsed ? item.label : undefined}
-                  onClick={() => { setPage(item.id); setDrawerOpen(false); }}
+                  title={missingText ? `${item.label} — missing: ${missingText}` : (collapsed ? item.label : undefined)}
+                  onClick={() => { navigate(item.id); setDrawerOpen(false); }}
                 >
                   <NavIcon id={item.id} />
                   <span className="nav-text">{item.label}</span>
+                  {stage && !stage.complete && <span className="nav-status-dot" aria-hidden="true" />}
+                  {stage && !stage.complete && <span className="sr-only">missing: {missingText}</span>}
                 </button>
-              ))}
+                );
+              })}
             </div>
           ))}
         </nav>
@@ -219,14 +276,14 @@ export default function App() {
             <strong>{health ? 'Backend connected' : 'Backend offline'}</strong>
             <small>
               {health
-                ? `Local document extraction · Gemini optional`
+                ? `${localModel?.available ? `Ollama connected (${localModel.model})` : 'Ollama unavailable — rules fallback'} · Gemini ${health.gemini_configured ? 'configured' : 'off'} · OCR ${health.ocr_available ? 'available' : 'unavailable'}`
                 : 'Start the FastAPI server'}
             </small>
           </div>
         </div>
       </aside>
 
-      <main className="main" id="main-content" tabIndex={-1}>
+      <main className="main" id="main-content" tabIndex={-1} ref={mainRef}>
         <header className="topbar">
           <div className="topbar-title">
             <button type="button" className="drawer-toggle secondary" aria-label="Open navigation" onClick={() => setDrawerOpen(true)}>
@@ -240,8 +297,8 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             {health && (
-              <Badge tone={health.models_available ? 'good' : 'warn'}>
-                {health.models_available ? 'ML models loaded' : 'ML models not trained'}
+              <Badge tone={health.models_available ? 'info' : 'neutral'}>
+                {health.models_available ? 'Steel demo models loaded' : 'No demo models'}
               </Badge>
             )}
             <label className="inline-select">
@@ -263,26 +320,38 @@ export default function App() {
         </header>
 
         <div className="context-banner" role="status">
-          <strong>{/^(TEST|DEMO|EXAMPLE)/i.test(business?.name || '') ? 'Demonstration business' : 'Business records'}</strong>
-          <span>Local demonstration environment | No authentication | Published cases and steel model results are separate references.</span>
+          <strong>{/^(TEST|DEMO|EXAMPLE)/i.test(business?.name || '') || workflow?.mode === 'example' ? 'Demonstration business' : 'Business records'}</strong>
+          <span>{/^(TEST|DEMO|EXAMPLE)/i.test(business?.name || '') || workflow?.mode === 'example'
+            ? 'Example data is kept separate from real business records.'
+            : auth.authenticated
+              ? 'Secure workspace — your records are private to your account.'
+              : 'Local demonstration environment. Sign-in is not required in this mode.'}</span>
         </div>
         {localModel && <p className="small muted" role="status">Local document model: {localModel.available ? `${localModel.model} available` : localModel.message}. OCR and carbon calculations require no external key.</p>}
         {notice && <div className="note note-info" role="status">{notice}<button className="link" onClick={()=>setNotice('')}>Close confirmation</button></div>}
         {error && <ErrorNote onDismiss={() => setError('')}>{error}</ErrorNote>}
 
-        {page === 'overview' && <section className="journey-actions"><button onClick={()=>setPage('business')}>Start My Business</button><button className="secondary" onClick={()=>beginExample()}>Explore a Guided Example</button>{workflow?.mode === 'example' && <button className="secondary" onClick={()=>beginExample(true)}>Reset Guided Example</button>}</section>}
-        {workflow && <section className="workflow-strip" aria-label="Business workflow">
-          <p><strong>{workflow.mode === 'example' ? 'Explore CarbonLens - Guided Example' : 'My Business'}</strong> | Progress is based on saved records.</p>
-          <div className="workflow-steps">{workflow.stages.map((stage,index)=><button key={stage.id} className={page===stage.id?'active':'secondary'} onClick={()=>setPage(stage.id)} aria-current={page===stage.id?'step':undefined}>{index+1}. {ALL_ITEMS.find(i=>i.id===stage.id)?.label} {stage.complete?'(saved)':'(pending)'}</button>)}</div>
-          <button className="link" onClick={()=>setPage(workflow.next_stage)}>Resume next incomplete step</button>
-          <button className="link" onClick={()=>setPage('finance')}>Prepare financing before implementation</button>
+        {page === 'overview' && <section className="journey-actions"><button onClick={()=>navigate('business')}>Start My Business</button><button className="secondary" onClick={()=>beginExample()}>Explore a Guided Example</button>{workflow?.mode === 'example' && <button className="secondary" onClick={()=>beginExample(true)}>Reset Guided Example</button>}</section>}
+        {workflow && <section className="next-action-card" aria-label="Recommended next action">
+          <div className="next-action-text">
+            <strong>{workflow.mode === 'example' ? 'Guided Example — next recommended action' : 'Next recommended action'}</strong>
+            <p>{workflow.next_action?.reason ? `Missing next: ${workflow.next_action.reason}.` : 'All modules have saved evidence.'}</p>
+          </div>
+          <Button3D onClick={()=>navigate(workflow.next_action?.stage || workflow.next_stage)}>
+            {ALL_ITEMS.find(i=>i.id===(workflow.next_action?.stage||workflow.next_stage))?.label || 'Overview'} →
+          </Button3D>
+          <div className="workflow-steps" aria-label="Module status">
+            {workflow.stages.map((stage)=>{ const item=ALL_ITEMS.find(i=>i.id===stage.id); return <button key={stage.id} type="button" className={page===stage.id?'active':(stage.complete?'done':'secondary')} onClick={()=>navigate(stage.id)} aria-current={page===stage.id?'step':undefined} title={stage.complete?'Saved evidence recorded':`Missing: ${(stage.missing||[]).join('; ')}`}>{item?.label} <span className="stage-state">{stage.complete?'· saved':`· missing: ${(stage.missing||[])[0]||'pending'}`}</span></button>; })}
+          </div>
+          <button className="link" onClick={()=>navigate('finance')}>Prepare financing documents (available any time)</button>
         </section>}
         <Suspense fallback={<Loading label="Loading page…" />}>
         <PageTransition key={`${page}-${business?.id || 'none'}`}>
         <Page key={`${page}-${business?.id || "none"}`}
           workflow={workflow}
+          localModel={localModel}
           onNotice={setNotice}
-          onNavigate={setPage}
+          onNavigate={navigate}
           business={business}
           businesses={businesses}
           health={health}
@@ -293,11 +362,6 @@ export default function App() {
         </PageTransition>
         </Suspense>
 
-        {workflow && page !== 'overview' && <div className="journey-actions">
-          <button className="secondary" onClick={()=>{const i=workflow.stages.findIndex(s=>s.id===page);setPage(i>0?workflow.stages[i-1].id:'overview');}}>Previous Step</button>
-          <button onClick={()=>{const i=workflow.stages.findIndex(s=>s.id===page);setPage(workflow.stages[i+1]?.id || 'overview');}}>Continue to next step</button>
-          <small>Continue does not save unsaved form inputs or mark a stage complete.</small>
-        </div>}
         <footer className="footer">
           Local prototype · No fabricated emission factors or model metrics · Unverified
           activities are excluded from calculated totals.

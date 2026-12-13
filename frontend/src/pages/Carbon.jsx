@@ -125,9 +125,10 @@ export default function Carbon({ business, onError, onNavigate }) {
         subtitle="Every row keeps its activity, factor, source and formula."
       >
         {summary.rows.length === 0 ? (
-          <Empty title="No calculated rows">
+          <><Empty title="No calculated rows">
             Confirm a document or add a manual activity, then calculate.
           </Empty>
+          <div className="journey-actions"><button type="button" onClick={() => onNavigate?.('documents')}>Add a bill or manual activity</button></div></>
         ) : (
           <>
           <div className="form-grid">

@@ -17,7 +17,7 @@ export default function Implementation({business,workflow,onError,onNavigate}) {
  <Field label="Actual investment cost (INR)"><NumberInput min={0} value={form.actual_cost_inr} onChange={v=>setForm({...form,actual_cost_inr:v})}/></Field>
  <Field label="Evidence references"><TextInput value={form.evidence_references} onChange={v=>setForm({...form,evidence_references:v})}/></Field>
  <Field label="Operating condition changes"><TextInput value={form.operating_changes} onChange={v=>setForm({...form,operating_changes:v})}/></Field>
- <label><input type="checkbox" checked={form.intervention_confirmed} onChange={e=>setForm({...form,intervention_confirmed:e.target.checked})}/>Intervention installation confirmed</label>
+ {workflow?.mode==='example'&&<label><input type="checkbox" checked={form.intervention_confirmed} onChange={e=>setForm({...form,intervention_confirmed:e.target.checked})}/>Intervention installation confirmed</label>}
  <button type="submit" disabled={!form.plan_id}>Save implementation status</button>
  {workflow?.mode==='example'&&<button type="button" className="secondary" onClick={fillExample}>Fill Example implementation</button>}
  </form>{message&&<InfoNote>{message}</InfoNote>}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, BASE } from '../api';
 import {
   Badge,
@@ -11,6 +11,9 @@ import {
   Select,
   TextInput,
   fmt,
+  loadDraft,
+  saveDraft,
+  clearDraft,
 } from '../components/ui.jsx';
 
 const ACTIVITY_OPTIONS = [
@@ -58,7 +61,7 @@ const MANUAL = {
   usage_purpose: '',
 };
 
-export default function Documents({ business, onError, onNavigate, workflow }) {
+export default function Documents({ business, onError, onNavigate, workflow, localModel }) {
   const [documents, setDocuments] = useState([]);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState('');
@@ -69,9 +72,22 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
   const [message, setMessage] = useState('');
   const [manual, setManual] = useState(MANUAL);
   const [manualResult, setManualResult] = useState(null);
-  const [provider, setProvider] = useState('tinyllama');
+  const [provider, setProvider] = useState('local');
+  const providerTouched = useRef(false);
+  const [metaErrors, setMetaErrors] = useState({});
+
+  // Default to TinyLlama only when Ollama is actually connected; otherwise
+  // rules/OCR is the honest default (no silent AI labelling).
+  useEffect(() => {
+    if (localModel && !providerTouched.current) setProvider(localModel.available ? 'tinyllama' : 'local');
+  }, [localModel]);
   const [production, setProduction] = useState({quantity:'',unit:'kg'});
   const [dragActive, setDragActive] = useState(false);
+
+  // Persist unsaved review edits per business+document for this session.
+  useEffect(() => {
+    if (active && business) saveDraft(`cl-draft-doc-${business.id}-${active.id}`, { meta, lines, production });
+  }, [meta, lines, production, active?.id, business?.id]);
 
   function pickFile(candidate) {
     if (!candidate) return;
@@ -107,8 +123,9 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
   function openDocument(doc) {
     setActive(doc);
     setExtraction(doc.raw_extraction || null);
-    setProduction({quantity:doc.confirmed_values?.production_quantity ?? doc.raw_extraction?.production_quantity ?? '',unit:doc.confirmed_values?.production_unit || doc.raw_extraction?.production_unit || 'kg'});
-    setMeta({
+    const draft = loadDraft(`cl-draft-doc-${business?.id}-${doc.id}`, null);
+    setProduction(draft?.production || {quantity:doc.confirmed_values?.production_quantity ?? doc.raw_extraction?.production_quantity ?? '',unit:doc.confirmed_values?.production_unit || doc.raw_extraction?.production_unit || 'kg'});
+    setMeta(draft?.meta || {
       document_type: doc.document_type || '',
       document_number: doc.document_number || '',
       supplier_name: doc.supplier_name || '',
@@ -116,8 +133,9 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
       period: periodFromDoc(doc),
       energy_tariff: doc.confirmed_values?.energy_tariff ?? doc.raw_extraction?.energy_tariff ?? '',
     });
-    setLines(doc.confirmed_values?.line_items || doc.raw_extraction?.line_items || []);
-    setMessage('');
+    setLines(draft?.lines || (doc.confirmed_values?.line_items || doc.raw_extraction?.line_items || []));
+    setMetaErrors({});
+    setMessage(draft ? 'Unsaved review restored from this session. Confirm to save it permanently.' : '');
   }
 
   async function upload(event) {
@@ -186,9 +204,11 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
   async function confirm() {
     if (!active) return;
     if (!meta.period) {
-      onError('A reporting period (YYYY-MM) is required.');
+      setMetaErrors({ period: 'Reporting period (YYYY-MM) is required.' });
+      requestAnimationFrame(() => document.querySelector('[aria-invalid="true"]')?.focus());
       return;
     }
+    setMetaErrors({});
     if (lines.length === 0 && meta.document_type !== 'production_record') {
       onError('Add at least one line item before confirming.');
       return;
@@ -215,6 +235,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
         production_quantity: meta.document_type === 'production_record' && production.quantity !== '' ? Number(production.quantity) : null,
         production_unit: meta.document_type === 'production_record' ? production.unit : null,
       });
+      clearDraft(`cl-draft-doc-${business.id}-${active.id}`);
       await refresh();
       setActive((current) => ({ ...current, status: 'confirmed' }));
       setMessage(
@@ -336,7 +357,7 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
           ) : (
             <>
               <div className="button-row">
-                <Field label="Extraction provider"><Select value={provider} onChange={setProvider} options={[{value:'tinyllama',label:'TinyLlama local interpretation (default)'},{value:'local',label:'Local OCR + rules (default)'},{value:'ollama',label:'Local Ollama (optional)'},{value:'gemini',label:'Gemini (external, optional)'},{value:'manual',label:'Manual entry'}]} /></Field>
+                <Field label="Extraction provider"><Select value={provider} onChange={(v) => { providerTouched.current = true; setProvider(v); }} options={[{value:'local',label:'Local OCR + rules'},{value:'tinyllama',label:'TinyLlama interpretation (only if connected)'},{value:'ollama',label:'Local Ollama (optional)'},{value:'gemini',label:'Gemini (external, optional)'},{value:'manual',label:'Manual entry'}]} /></Field>
                 <button type="button" onClick={extract} disabled={busy === 'extract' || active.status === 'confirmed'}>
                   {busy === 'extract' ? 'Extracting…' : 'Extract document'}
                 </button>
@@ -380,11 +401,11 @@ export default function Documents({ business, onError, onNavigate, workflow }) {
                     onChange={(value) => setMeta({ ...meta, invoice_date: value })}
                   />
                 </Field>
-                <Field label="Reporting period" hint="Required. YYYY-MM">
+                <Field label="Reporting period" hint="Required. YYYY-MM" error={metaErrors.period}>
                   <TextInput
                     placeholder="YYYY-MM"
                     value={meta.period}
-                    onChange={(value) => setMeta({ ...meta, period: value })}
+                    onChange={(value) => { setMeta({ ...meta, period: value }); if (metaErrors.period) setMetaErrors({}); }}
                   />
                 </Field>
                 <Field label="Energy tariff (INR/kWh)" hint="Optional. Enter to confirm the tariff with this document; blank leaves any extracted tariff unconfirmed.">

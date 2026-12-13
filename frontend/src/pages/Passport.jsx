@@ -13,6 +13,9 @@ import {
   TextInput,
   fmt,
   money,
+  loadDraft,
+  saveDraft,
+  clearDraft,
 } from '../components/ui.jsx';
 
 const CURRENT_PERIOD = new Date().toISOString().slice(0, 7);
@@ -37,7 +40,12 @@ const EMPTY = {
 };
 
 export default function PassportPage({ business, onError, onNavigate }) {
-  const [form, setForm] = useState(EMPTY);
+  const draftKey = `cl-draft-passport-${business?.id || 'none'}`;
+  const [form, setForm] = useState(() => loadDraft(draftKey, EMPTY));
+  const [formErrors, setFormErrors] = useState({});
+  // Restore this business's draft on switch; persist edits for the session.
+  useEffect(() => { setForm(loadDraft(`cl-draft-passport-${business?.id || 'none'}`, EMPTY)); }, [business?.id]);
+  useEffect(() => { saveDraft(draftKey, form); }, [form, business?.id]);
   const [cases, setCases] = useState([]);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -102,6 +110,18 @@ export default function PassportPage({ business, onError, onNavigate }) {
 
   async function submit(event) {
     event.preventDefault();
+    const errs = {};
+    const periodRe = /^\d{4}-(0[1-9]|1[0-2])$/;
+    if (!form.intervention_name.trim()) errs.intervention_name = 'Intervention name is required.';
+    if (!periodRe.test(form.baseline_period || '')) errs.baseline_period = 'Use YYYY-MM (e.g. 2025-04).';
+    if (!periodRe.test(form.current_period || '')) errs.current_period = 'Use YYYY-MM (e.g. 2025-04).';
+    if (form.baseline_energy_kwh === '' || Number.isNaN(Number(form.baseline_energy_kwh)) || Number(form.baseline_energy_kwh) < 0) errs.baseline_energy_kwh = 'Enter baseline electricity (kWh, 0 or more).';
+    if (form.current_energy_kwh === '' || Number.isNaN(Number(form.current_energy_kwh)) || Number(form.current_energy_kwh) < 0) errs.current_energy_kwh = 'Enter current electricity (kWh, 0 or more).';
+    setFormErrors(errs);
+    if (Object.keys(errs).length) {
+      requestAnimationFrame(() => document.querySelector('[aria-invalid="true"]')?.focus());
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
@@ -133,6 +153,7 @@ export default function PassportPage({ business, onError, onNavigate }) {
         source_case_id: form.source_case_id || null,
       };
       setResult(await api.generatePassport(payload));
+      clearDraft(draftKey);
     } catch (err) {
       onError(err.message);
     } finally {
@@ -172,7 +193,7 @@ export default function PassportPage({ business, onError, onNavigate }) {
           <Field label="Business name">
             <TextInput value={form.business_name} onChange={(value) => setForm({ ...form, business_name: value })} />
           </Field>
-          <Field label="Intervention">
+          <Field label="Intervention" error={formErrors.intervention_name}>
             <TextInput required value={form.intervention_name} onChange={(value) => setForm({ ...form, intervention_name: value })} />
           </Field>
           <Field label="Equipment">
@@ -181,16 +202,16 @@ export default function PassportPage({ business, onError, onNavigate }) {
           <Field label="Details">
             <TextInput value={form.intervention_details} onChange={(value) => setForm({ ...form, intervention_details: value })} />
           </Field>
-          <Field label="Baseline period" hint="YYYY-MM">
+          <Field label="Baseline period" hint="YYYY-MM" error={formErrors.baseline_period}>
             <TextInput required value={form.baseline_period} onChange={(value) => setForm({ ...form, baseline_period: value })} />
           </Field>
-          <Field label="Current period" hint="YYYY-MM">
+          <Field label="Current period" hint="YYYY-MM" error={formErrors.current_period}>
             <TextInput required value={form.current_period} onChange={(value) => setForm({ ...form, current_period: value })} />
           </Field>
-          <Field label="Baseline electricity (kWh)">
+          <Field label="Baseline electricity (kWh)" error={formErrors.baseline_energy_kwh}>
             <NumberInput required min={0} step="any" value={form.baseline_energy_kwh} onChange={(value) => setForm({ ...form, baseline_energy_kwh: value })} />
           </Field>
-          <Field label="Current electricity (kWh)">
+          <Field label="Current electricity (kWh)" error={formErrors.current_energy_kwh}>
             <NumberInput required min={0} step="any" value={form.current_energy_kwh} onChange={(value) => setForm({ ...form, current_energy_kwh: value })} />
           </Field>
           <Field label="Baseline production">

@@ -124,7 +124,7 @@ export default function Recommendations({ business, workflow, onError, onNavigat
 
   return (
     <>
-      <Panel title="Recommended next actions" subtitle="Automatically derived from this business's confirmed records. Observations are not equipment diagnoses.">
+      <Panel title="Recommended next actions" subtitle="Automatically derived from this business's confirmed records. Observations are not equipment diagnoses." actions={<button type="button" className="secondary" onClick={()=>business&&api.analyze(business.id).then(setObservations).catch(e=>onError(e.message))}>Refresh observations</button>}>
       {observations.filter(r=>!r.stale).length===0?<p>Confirm a bill to receive evidence-based investigations.</p>:observations.filter(r=>!r.stale).map(row=><article className="action-card" key={row.id}><strong>{row.name}</strong><p>{row.reason||row.estimate?.calculation_basis}</p><Badge>{row.estimate?'Engineering estimate':'Investigation recommended'}</Badge>{row.estimate?.capex_inr!=null&&<button onClick={()=>selectOpportunity(row)}>Add to Investment Plan</button>}</article>)}
       {savedMessage&&<InfoNote>{savedMessage}</InfoNote>}
       <button onClick={()=>onNavigate('optimizer')}>Create My Investment Plan</button>
